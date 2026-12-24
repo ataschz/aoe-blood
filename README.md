@@ -30,6 +30,14 @@ Desde la ciudadela puedes entrenar aldeanos y avanzar a la segunda edad. El avan
 
 El menú permite guardar y cargar una partida en el almacenamiento local del navegador. Se conserva una sola partida. Mover el HTML, cambiar de navegador o borrar los datos locales puede impedir recuperarla.
 
+## Cuenta y partida en la nube
+
+En [la versión web](https://ataschz.me/dominios) puedes seguir jugando como invitado o pulsar **Cuenta → Crear cuenta**. Elige un nombre de 3 a 20 caracteres y una contraseña de 15 a 128 caracteres. No necesitas correo electrónico.
+
+Guarda el código de recuperación en un gestor de contraseñas. Solo se muestra una vez. Si olvidas tu contraseña, pulsa **Olvidé mi contraseña** e introduce el nombre y el código. Al recuperar el acceso se cierran las sesiones anteriores y recibes un código nuevo.
+
+Desde tu perfil, pulsa **Guardar en la nube** antes de cerrar sesión. Para continuar en otro dispositivo, inicia sesión y pulsa **Cargar partida**. Cada cuenta tiene una partida en la nube y el guardado es manual. La copia local del navegador se conserva por separado. Al eliminar la cuenta se borra también la partida en la nube.
+
 ## Civilizaciones y mapas
 
 | Civilización | Ventaja |
@@ -65,7 +73,7 @@ npm run package
 
 `npm run build` produce el HTML autónomo en `dist/index.html`. La orden `npm run package` también actualiza la copia descargable en la raíz.
 
-La versión pública se sirve como archivo estático desde Cloudflare Workers. Para actualizarla, copia el nuevo `Dominios.html` a `public/dominios.html` en [ataschz/me](https://github.com/ataschz/me). El flujo de despliegue de ese repositorio publica los cambios al llegar a `main`.
+Cloudflare Workers sirve el HTML en la cuenta personal `ataschz`. Para actualizarlo, copia el nuevo `Dominios.html` a `public/dominios.html` en [ataschz/me](https://github.com/ataschz/me). Ese repositorio contiene la [API de cuentas](https://github.com/ataschz/me/blob/main/src/dominios.ts) con Better Auth y las migraciones de D1. Al publicar en `main`, el flujo de despliegue comprueba la cuenta y el subdominio de Workers antes de aplicar migraciones o desplegar. El HTML descargado funciona sin conexión y solo usa el guardado local.
 
 - [simulation/game.blood](simulation/game.blood) implementa la economía, construcción, producción, movimiento, colisiones y combate. La función exportada opera sobre un búfer compartido con el navegador a 20 pasos por segundo.
 - [src/game.js](src/game.js) prepara el mapa, calcula rutas y dirige al rival. [src/main.js](src/main.js) conecta la interfaz, el guardado y las órdenes.
