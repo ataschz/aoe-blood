@@ -332,6 +332,21 @@ export class World {
     renderer.shadowMap.type = T.PCFSoftShadowMap;
     this.camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 180);
     this.shade = shadowTexture();
+    const gl = renderer.getContext();
+    const debug = gl.getExtension("WEBGL_debug_renderer_info");
+    this.software =
+      debug &&
+      /SwiftShader|llvmpipe|Software Renderer/i.test(
+        gl.getParameter(debug.UNMASKED_RENDERER_WEBGL),
+      );
+    if (this.software) {
+      renderer.shadowMap.autoUpdate = false;
+      this.cache = new T.WebGLRenderTarget(1, 1, {
+        samples: 4,
+        depthTexture: new T.DepthTexture(1, 1),
+        colorSpace: T.SRGBColorSpace,
+      });
+    }
   }
   load(game) {
     if (this.scene) {
@@ -369,10 +384,44 @@ export class World {
     sun.shadow.radius = 2;
     scene.add(sun, sun.target, new T.HemisphereLight(0xfffaff, 0xe9c8b0, 1.66));
     Object.assign(this, landscape(scene, game));
+    if (this.software) {
+      // Keep terrain and architecture in a depth-aware background pass. Units
+      // still go behind buildings, and the river shader remains animated.
+      const surface = new T.Mesh(
+        new T.PlaneGeometry(2, 2),
+        new T.ShaderMaterial({
+          uniforms: {
+            colorTex: { value: this.cache.texture },
+            depthTex: { value: this.cache.depthTexture },
+          },
+          vertexShader: `varying vec2 coord;
+         void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+          fragmentShader: `varying vec2 coord;
+         uniform sampler2D colorTex,depthTex;
+         void main(){
+          gl_FragDepth=texture2D(depthTex,coord).x;
+          gl_FragColor=texture2D(colorTex,coord);
+          #include <colorspace_fragment>
+         }`,
+        }),
+      );
+      surface.layers.set(1);
+      surface.frustumCulled = false;
+      surface.renderOrder = -100;
+      scene.add(surface);
+      scene.children
+        .filter((m) => m.isLight)
+        .forEach((m) => m.layers.enableAll());
+      this.water?.layers.set(1);
+      this.cacheKey = null;
+    }
     this.resize();
   }
   resize() {
     this.renderer.setSize(innerWidth, innerHeight, false);
+    const size = this.renderer.getDrawingBufferSize(new T.Vector2());
+    this.cache?.setSize(size.x, size.y);
+    this.cacheKey = null;
     this.focus();
   }
   focus() {
@@ -586,6 +635,28 @@ export class World {
         m.scale.setScalar(0.23 + u * 0.88);
         m.material.opacity = 1 - u;
       }
+    }
+    if (this.software) {
+      const ids = [];
+      for (const [i, o] of this.objects) {
+        const dynamic = w[i] <= 4 || w[i + 11] > 0;
+        o.mesh.layers.set(dynamic ? 1 : 0);
+        o.shadow.layers.set(dynamic ? 1 : 0);
+        o.ring.layers.set(1);
+        if (!dynamic) ids.push(o.id);
+      }
+      this.ghost?.layers.set(1);
+      for (const f of this.fx) f.m.layers.set(1);
+      const key = [this.x, this.z, this.zoom, ...ids].join(",");
+      if (key !== this.cacheKey) {
+        this.camera.layers.set(0);
+        this.renderer.shadowMap.needsUpdate = true;
+        this.renderer.setRenderTarget(this.cache);
+        this.renderer.render(this.scene, this.camera);
+        this.renderer.setRenderTarget(null);
+        this.cacheKey = key;
+      }
+      this.camera.layers.set(1);
     }
     this.renderer.render(this.scene, this.camera);
   }

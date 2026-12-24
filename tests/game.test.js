@@ -84,6 +84,13 @@ for (const [m, [name]] of maps.entries()) {
     g.cmd(2, worker, 7, -13, 22);
     for (let second = 0; second < 400 && !w[2]; second++) {
       const army = g.all(0);
+      if (second === 18)
+        g.order(
+          [worker],
+          army.find((i) => w[i] === 9),
+          0,
+          0,
+        );
       if (second < 153) {
         for (const hall of army.filter((i) => w[i] === 7 && !w[i + 12])) {
           if (g.cmd(2, hall, 4) < 0) g.cmd(2, hall, 3);
@@ -101,3 +108,21 @@ for (const [m, [name]] of maps.entries()) {
     assert.equal(w[2], 1);
   });
 }
+
+test("El cuartel reserva población, cobra una vez y respeta el orden de la cola", () => {
+  const g = new Game(engine),
+    w = g.w,
+    hall = g.all(0).find((i) => w[i] === 7);
+  for (const kind of [3, 2, 2, 3, 2]) assert.equal(g.cmd(2, hall, kind), 1);
+  const balance = w[4];
+  assert.equal(g.cmd(2, hall, 2), -1);
+  assert.equal(w[4], balance);
+  assert.equal(w[12], 5);
+  advance(g, 9);
+  assert.equal(w[hall + 12], 2);
+  assert.equal(w[12], 4);
+  assert.equal(g.all(0).filter((i) => w[i] === 3).length, 3);
+  advance(g, 33);
+  assert.equal(w[10], 15);
+  assert.equal(w[12], 0);
+});

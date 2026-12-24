@@ -3,6 +3,7 @@
 /// 0 type, 1 faction, 2/3 coordinates, 4/5 hp, 6 radius, 7 target,
 /// 8/9 destination, 10 cooldown, 11 remaining work, 12 queue, 13 progress,
 /// 14/15 velocity, 16 heading x, 17 heading z, 18 activity, 19 generation,
+/// Structures reuse 14..17 as their four waiting training slots.
 /// 20/21 path waypoint, 22 moving, 23 original order. Slots 6000 onward hold projectiles.
 namespace dominios
 
@@ -49,7 +50,7 @@ fn spawn(mut w: [f64], k: f64, team: f64, x: f64, z: f64) -> u64 {
     w[i+6] = size(k)
     w[i+8] = x
     w[i+9] = z
-    w[i+17] = 1.0
+    if k <= 4.0 { w[i+17] = 1.0 }
     w[3] += 1.0
     w[i+19] = w[3]
     i
@@ -96,7 +97,10 @@ fn census(mut w: [f64]) {
         if w[i] > 0.0 && w[i] <= 4.0 { w[h+6] += 1.0 }
         if w[i] == 5.0 { w[h+7] += 12.0 }
         if w[i] == 6.0 && w[i+11] <= 0.0 { w[h+7] += 8.0 }
-        if w[i+12] > 0.0 && w[i+12] < 14.0 { w[h+8] += 1.0 }
+        if (w[i] == 5.0 || w[i] == 7.0) && w[i+12] > 0.0 && w[i+12] < 14.0 {
+            w[h+8] += 1.0
+            for n in 14..18u64 { if w[i+n] != 0.0 { w[h+8] += 1.0 } }
+        }
         i += 24
     }
 }
@@ -106,7 +110,8 @@ fn buy(mut w: [f64], i: u64, k: f64, x: f64, z: f64) -> f64 {
     let h = base(team)
     let civ = w[h+4]
     let building = k >= 6.0 && k <= 9.0
-    if w[i+11] > 0.0 || w[i+12] > 0.0 { return -1.0 }
+    if w[i+11] > 0.0 { return -1.0 }
+    if w[i+12] != 0.0 && (w[i+12] == 14.0 || k == 14.0 || w[i+17] != 0.0) { return -1.0 }
     if building {
         if w[i] != 1.0 { return -4.0 }
         let j: u64 = 32
@@ -128,6 +133,10 @@ fn buy(mut w: [f64], i: u64, k: f64, x: f64, z: f64) -> f64 {
         w[j+11] = duration(k)
         w[i+7] = j.to_f64()
         w[i+22] = 0.0
+    } else if w[i+12] > 0.0 {
+        let n: u64 = 14
+        while n < 17 && w[i+n] > 0.0 { n += 1 }
+        w[i+n] = k
     } else {
         w[i+12] = k
         w[i+13] = duration(k)
@@ -165,8 +174,10 @@ fn produce(mut w: [f64], i: u64, dt: f64) {
         let z = w[i+3] + (w[i+6]+0.7)*(1.0-2.0*team)
         let _ = spawn(mut w,k,team,x,z)
     }
-    w[i+12] = 0.0
-    w[i+13] = 0.0
+    w[i+12] = w[i+14]
+    w[i+13] = if w[i+12] > 0.0 { duration(w[i+12]) } else { 0.0 }
+    for n in 14..17u64 { w[i+n] = w[i+n+1] }
+    w[i+17] = 0.0
 }
 
 // A projectile keeps its original trajectory even if its shooter dies.
@@ -179,8 +190,12 @@ fn shoot(mut w: [f64], i: u64, j: u64, power: f64, d: f64) {
     w[p] = flight
     w[p+1] = j.to_f64()
     w[p+2] = w[j+19]
-    w[p+3] = w[j+2]+w[j+14]*flight
-    w[p+4] = w[j+3]+w[j+15]*flight
+    w[p+3] = w[j+2]
+    w[p+4] = w[j+3]
+    if w[j] <= 4.0 {
+        w[p+3] += w[j+14]*flight
+        w[p+4] += w[j+15]*flight
+    }
     w[p+5] = power
     w[p+6] = i.to_f64()
     w[p+7] = w[1]
@@ -225,7 +240,7 @@ fn act(mut w: [f64], i: u64, dt: f64) {
         let job = w[j+1] == w[i+1] || w[j+1] == 2.0
         if d <= w[j+6]+reach {
             walking = false
-            if d > 0.001 {
+            if mobile && d > 0.001 {
                 w[i+16] = (w[j+2]-w[i+2])/d
                 w[i+17] = (w[j+3]-w[i+3])/d
             }

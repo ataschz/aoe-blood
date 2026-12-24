@@ -117,8 +117,7 @@ let world,
   dragMini = false;
 const mini = $("#mini"),
   mc = mini.getContext("2d");
-const controls = $("#controls"),
-  tooltip = $("#tooltip");
+const tooltip = $("#tooltip");
 const saveKey = "dominios-v1";
 const mod = await WebAssembly.compile(await (await fetch(wasm)).arrayBuffer());
 function start(civ = 0, map = 0, enemy = (civ + 1) % 5, saved = null) {
@@ -206,7 +205,7 @@ function purchase(i, k, x, z) {
     notice(
       [
         "",
-        "Producción en curso",
+        "Cola llena o avance de edad en curso",
         "Recursos insuficientes",
         "Construye más casas o revisa el límite de 60",
         "No se puede construir aquí",
@@ -280,7 +279,7 @@ function actions(i) {
           play();
         } else purchase(i, n);
       },
-      !!w[i + 12] ||
+      (!!w[i + 12] && (n === 14 || w[i + 12] === 14 || w[i + 17] > 0)) ||
         (n === 4 && w[9] < 2) ||
         game.prices(n).some((v, j) => w[4 + j] < v),
     );
@@ -386,7 +385,10 @@ function update() {
         ? (w[i + 12] ? names[w[i + 12]] : "Construyendo") +
           " · " +
           Math.floor(progress * 100) +
-          " %"
+          " %" +
+          (w[i + 14] && w[i + 12]
+            ? "  +" + w.slice(i + 14, i + 18).filter(Boolean).length
+            : "")
         : icon(k >= 9 ? Pickaxe : Heart, 14) + Math.ceil(a) + " / " + b;
   }
   chart();
@@ -397,7 +399,7 @@ function bars() {
   for (const [i, o] of world.objects) {
     if (!w[i] || w[i] > 9) continue;
     if (
-      w[i + 4] === w[i + 5] &&
+      (w[i + 4] === w[i + 5] || w[i] === 9) &&
       !w[i + 11] &&
       !(selected.includes(i) && w[i] < 5) &&
       i !== hover

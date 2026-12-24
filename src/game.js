@@ -321,7 +321,7 @@ export class Game {
         }
       }
     }
-    if (hall && fighters.length < 13) {
+    if (hall && !w[hall + 12] && fighters.length < 13) {
       const choice = [2, 3, 2, 4, 3][this.round++ % 5];
       if (this.cmd(2, hall, choice) < 0) this.cmd(2, hall, 2);
     }
