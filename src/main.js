@@ -33,6 +33,7 @@ import wasm from "./engine.wasm?url";
 import clickSrc from "../art/sound/select.wav";
 import buildSrc from "../art/sound/build.wav";
 import battleSrc from "../art/sound/battle.wav";
+import { playerAccounts } from "./accounts.js";
 import { World } from "./world.js";
 import {
   Game,
@@ -126,7 +127,8 @@ function start(civ = 0, map = 0, enemy = (civ + 1) % 5, saved = null) {
   if (saved) {
     w.fill(0);
     w.set(saved.data);
-    Object.assign(game, saved.ai);
+    const { aiTime, raid, round } = saved.ai;
+    Object.assign(game, { aiTime, raid, round });
   }
   world.load(game);
   selected = [game.bases[0]];
@@ -643,6 +645,7 @@ function pause() {
 }
 function close() {
   if (w[2]) return;
+  if (mode === "player") $("#dialog").replaceChildren();
   mode = "";
   $("#veil").hidden = true;
   tooltip.hidden = true;
@@ -665,6 +668,27 @@ function modal(title, id, body) {
     body;
   if ($("#close")) $("#close").onclick = close;
 }
+function snapshot() {
+  const { aiTime, raid, round } = game;
+  return {
+    civ: game.civs[0],
+    map: game.map,
+    enemy: game.civs[1],
+    data: Array.from(w),
+    ai: { aiTime, raid, round },
+  };
+}
+const restore = (saved) => start(saved.civ, saved.map, saved.enemy, saved);
+const accounts = playerAccounts({
+  modal,
+  canSave: () => !w[2],
+  icon,
+  clock,
+  snapshot,
+  restore,
+  reset: () => start(),
+  notice,
+});
 function menu() {
   const ended = w[2] > 0;
   let saved;
@@ -677,13 +701,15 @@ function menu() {
     `
  <p>${maps[game.map][0]} · ${clock(w[1])}</p>
  ${ended ? "<p>" + (w[2] === 1 ? "Has destruido la ciudadela rival." : "Tu ciudadela ha caído.") + "</p>" : '<button id="resume" class="primary">' + icon(Play) + "Continuar</button>"}
+ ${accounts?.render() ?? ""}
  <button id="new">${icon(Flag)}Nueva escaramuza</button>
- ${ended ? "" : '<button id="save">' + icon(Save) + "Guardar partida</button>"}
- ${saved ? '<button id="load">' + icon(FolderOpen) + "Cargar · " + civs[saved.civ][0] + " · " + clock(saved.data[1]) + "</button>" : ""}
+ ${ended ? "" : '<button id="save">' + icon(Save) + "Guardar en este equipo</button>"}
+ ${saved ? '<button id="load">' + icon(FolderOpen) + "Cargar local · " + civs[saved.civ][0] + " · " + clock(saved.data[1]) + "</button>" : ""}
  <button id="guide">${icon(BookOpen)}Cómo jugar</button>
  <button id="sound">${icon(audible ? Volume2 : VolumeX)}Sonido ${audible ? "activado" : "desactivado"}</button>
  `,
   );
+  accounts?.bind();
   if (!ended) {
     $("#resume").onclick = () => {
       if (paused) {
@@ -693,18 +719,8 @@ function menu() {
       close();
     };
     $("#save").onclick = () => {
-      const { aiTime, raid, round } = game;
       try {
-        localStorage.setItem(
-          saveKey,
-          JSON.stringify({
-            civ: game.civs[0],
-            map: game.map,
-            enemy: game.civs[1],
-            data: Array.from(w),
-            ai: { aiTime, raid, round },
-          }),
-        );
+        localStorage.setItem(saveKey, JSON.stringify(snapshot()));
         close();
         notice("Partida guardada en este navegador");
       } catch {
@@ -791,7 +807,7 @@ $("#speed").onclick = () => {
 $("#locate").onclick = () => center(game.bases[0]);
 window.onkeydown = (e) => {
   const k = e.key.toLowerCase();
-  if (e.repeat) return;
+  if (e.repeat || accounts?.busy) return;
   if (k === "escape") {
     if (mode) {
       if (w[2]) menu();
