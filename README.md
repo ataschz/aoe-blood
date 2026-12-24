@@ -2,6 +2,8 @@
 
 Juego original de estrategia histórica en tiempo real para un jugador. Dirige una de cinco civilizaciones y destruye la ciudadela rival antes de perder la tuya.
 
+**[Jugar en ataschz.me/dominios](https://ataschz.me/dominios)** · La partida comienza al abrir el enlace. Pulsa el escudo para elegir civilización y mapa.
+
 **[Descargar Dominios.html](https://github.com/ataschz/aoe-blood/raw/refs/heads/main/Dominios.html)** · Abre el archivo en un navegador de escritorio con WebGL 2 y WebAssembly. Incluye la simulación, los modelos, las texturas, las tipografías y los efectos de sonido. Funciona sin conexión. Se recomienda aceleración gráfica.
 
 ![Partida con los persas a orillas del Río de Ámbar](docs/partida.png)
@@ -62,6 +64,8 @@ npm run package
 ```
 
 `npm run build` produce el HTML autónomo en `dist/index.html`. La orden `npm run package` también actualiza la copia descargable en la raíz.
+
+La versión pública se sirve como archivo estático desde Cloudflare Workers. Para actualizarla, copia el nuevo `Dominios.html` a `public/dominios.html` en [ataschz/me](https://github.com/ataschz/me). El flujo de despliegue de ese repositorio publica los cambios al llegar a `main`.
 
 - [simulation/game.blood](simulation/game.blood) implementa la economía, construcción, producción, movimiento, colisiones y combate. La función exportada opera sobre un búfer compartido con el navegador a 20 pasos por segundo.
 - [src/game.js](src/game.js) prepara el mapa, calcula rutas y dirige al rival. [src/main.js](src/main.js) conecta la interfaz, el guardado y las órdenes.
