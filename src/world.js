@@ -1,4 +1,5 @@
 import * as T from "three";
+import { SoftwareView } from "./software.js";
 import { Batch, tree, palm, model } from "./models.js";
 import { clamp, river, shore, bridge, random } from "./game.js";
 
@@ -125,16 +126,13 @@ function texture(map) {
 }
 function landscape(scene, game) {
   const map = game.map,
-    geo = new T.PlaneGeometry(102.4, 83.2, 410, 332).rotateX(-Math.PI / 2);
+    geo = new T.PlaneGeometry(102.4, 83.2, 256, 208).rotateX(-Math.PI / 2);
   const p = geo.attributes.position;
   for (let i = 0; i < p.count; i++)
     p.setY(i, height(map, p.getX(i), p.getZ(i)));
   geo.computeVertexNormals();
   const tex = texture(map);
-  const land = new T.Mesh(
-    geo,
-    new T.MeshStandardMaterial({ map: tex, roughness: 1 }),
-  );
+  const land = new T.Mesh(geo, new T.MeshLambertMaterial({ map: tex }));
   land.receiveShadow = true;
   scene.add(land);
   let water;
@@ -291,7 +289,7 @@ function landscape(scene, game) {
   }
   return { water, tex };
 }
-const ring = new T.RingGeometry(0.977, 1, 96).rotateX(-Math.PI / 2);
+const ring = new T.RingGeometry(0.96, 1, 72).rotateX(-Math.PI / 2);
 const circle = new T.CircleGeometry(1, 32).rotateX(-Math.PI / 2);
 function disc(radius, color, opacity, filled = false) {
   const m = new T.Mesh(
@@ -324,10 +322,13 @@ export class World {
     const renderer = (this.renderer = new T.WebGLRenderer({
       canvas,
       antialias: true,
-      alpha: false,
+      alpha: true,
       powerPreference: "high-performance",
     }));
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.65));
+    this.maxRatio = Math.min(window.devicePixelRatio, 1.35);
+    this.frameCost = 16;
+    this.lastScale = 0;
+    renderer.setPixelRatio(this.maxRatio);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFSoftShadowMap;
     this.camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 180);
@@ -339,14 +340,8 @@ export class World {
       /SwiftShader|llvmpipe|Software Renderer/i.test(
         gl.getParameter(debug.UNMASKED_RENDERER_WEBGL),
       );
-    if (this.software) {
-      renderer.shadowMap.autoUpdate = false;
-      this.cache = new T.WebGLRenderTarget(1, 1, {
-        samples: 4,
-        depthTexture: new T.DepthTexture(1, 1),
-        colorSpace: T.SRGBColorSpace,
-      });
-    }
+    renderer.shadowMap.autoUpdate = false;
+    if (this.software) this.softwareView = new SoftwareView(canvas);
   }
   load(game) {
     if (this.scene) {
@@ -371,6 +366,7 @@ export class World {
     const sun = (this.sun = new T.DirectionalLight(0xffedc8, 2.25));
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
+    this.shadowKey = null;
     Object.assign(sun.shadow.camera, {
       left: -27,
       right: 27,
@@ -384,44 +380,12 @@ export class World {
     sun.shadow.radius = 2;
     scene.add(sun, sun.target, new T.HemisphereLight(0xfffaff, 0xe9c8b0, 1.66));
     Object.assign(this, landscape(scene, game));
-    if (this.software) {
-      // Keep terrain and architecture in a depth-aware background pass. Units
-      // still go behind buildings, and the river shader remains animated.
-      const surface = new T.Mesh(
-        new T.PlaneGeometry(2, 2),
-        new T.ShaderMaterial({
-          uniforms: {
-            colorTex: { value: this.cache.texture },
-            depthTex: { value: this.cache.depthTexture },
-          },
-          vertexShader: `varying vec2 coord;
-         void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}`,
-          fragmentShader: `varying vec2 coord;
-         uniform sampler2D colorTex,depthTex;
-         void main(){
-          gl_FragDepth=texture2D(depthTex,coord).x;
-          gl_FragColor=texture2D(colorTex,coord);
-          #include <colorspace_fragment>
-         }`,
-        }),
-      );
-      surface.layers.set(1);
-      surface.frustumCulled = false;
-      surface.renderOrder = -100;
-      scene.add(surface);
-      scene.children
-        .filter((m) => m.isLight)
-        .forEach((m) => m.layers.enableAll());
-      this.water?.layers.set(1);
-      this.cacheKey = null;
-    }
+    this.softwareView?.load(this);
     this.resize();
   }
   resize() {
-    this.renderer.setSize(innerWidth, innerHeight, false);
-    const size = this.renderer.getDrawingBufferSize(new T.Vector2());
-    this.cache?.setSize(size.x, size.y);
-    this.cacheKey = null;
+    if (this.softwareView) this.softwareView.resize();
+    else this.renderer.setSize(innerWidth, innerHeight, false);
     this.focus();
   }
   focus() {
@@ -437,8 +401,8 @@ export class World {
     c.lookAt(this.x, 0, this.z);
     c.updateProjectionMatrix();
     c.updateMatrixWorld();
-    const x = Math.round(this.x),
-      z = Math.round(this.z);
+    const x = Math.round(this.x / 8) * 8,
+      z = Math.round(this.z / 8) * 8;
     this.sun.position.set(x - 25, 35, z + 17);
     this.sun.target.position.set(x, 0, z);
   }
@@ -536,9 +500,36 @@ export class World {
     this.ghost.position.set(x, ground(this.game.map, x, z) + 0.18, z);
     this.ghost.material.color.set(ok ? 0x4dffbf : 0xff4630);
   }
-  draw(selection, hover, dt) {
+  heading(k, team) {
+    return k === 5
+      ? 0.42 + team * Math.PI
+      : k === 7
+        ? -0.37 + team * Math.PI
+        : k === 6
+          ? 0.54 + team * Math.PI
+          : k === 9
+            ? -0.37
+            : 0;
+  }
+  adapt(dt, t) {
+    if (this.software || dt <= 0 || dt > 0.15) return;
+    this.frameCost = mix(this.frameCost, dt * 1000, 0.07);
+    if (t - this.lastScale < 2400) return;
+    const prev = this.renderer.getPixelRatio();
+    const next = clamp(
+      prev + (this.frameCost > 23 ? -0.15 : this.frameCost < 17.5 ? 0.1 : 0),
+      0.7,
+      this.maxRatio,
+    );
+    if (next !== prev) {
+      this.lastScale = t;
+      this.renderer.setPixelRatio(next);
+    }
+  }
+  draw(selection, hover, dt, alpha = 1) {
     const { w, map, civs } = this.game,
-      time = w[1];
+      old = this.game.previous,
+      time = Math.max(0, w[1] - (1 - alpha) * 0.05);
     if (this.water) this.water.material.uniforms.clock.value = time;
     for (const [i, obj] of this.objects) {
       if (!w[i] || obj.id !== w[i + 19]) {
@@ -552,11 +543,13 @@ export class World {
     for (const i of this.game.all()) {
       const k = w[i],
         team = w[i + 1],
-        x = w[i + 2],
-        z = w[i + 3],
+        blend = k <= 4 && old[i + 19] === w[i + 19] ? alpha : 1,
+        x = mix(old[i + 2], w[i + 2], blend),
+        z = mix(old[i + 3], w[i + 3], blend),
         y = ground(map, x, z);
       if (!this.objects.has(i)) {
         const mesh = model(k, civs[team], team, map, i);
+        if (k <= 4) mesh.castShadow = false;
         mesh.geometry.computeBoundingBox();
         const h = mesh.geometry.boundingBox.max.y;
         const ring = disc(k <= 4 ? 0.67 : w[i + 6] * 1.18, 0xffe691, 1);
@@ -576,22 +569,27 @@ export class World {
         working = w[i + 18] === 2;
       const bob = walking ? Math.abs(Math.sin(time * 10 + i)) * 0.105 : 0;
       m.position.set(x, y + bob - 0.025, z);
-      m.rotation.y =
-        k <= 4
-          ? Math.atan2(w[i + 16], w[i + 17])
-          : k === 5
-            ? 0.42 + team * Math.PI
-            : k === 7
-              ? -0.37 + team * Math.PI
-              : k === 6
-                ? 0.54 + team * Math.PI
-                : k === 9
-                  ? -0.37
-                  : 0;
       if (k <= 4) {
-        m.rotation.x = working ? 0.24 * Math.sin(time * 5 + i) + 0.22 : 0;
-        m.rotation.z = walking ? Math.sin(time * 10 + i) * 0.075 : 0;
-      }
+        const target = Math.atan2(w[i + 16], w[i + 17]);
+        const angle = target - m.rotation.y;
+        const turn = o.oriented ? 1 - Math.exp(-dt * 20) : 1;
+        m.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * turn;
+        o.oriented = true;
+        const strike = Math.max(
+          0,
+          1 - ((k === 3 ? 1.45 : 1.05) - w[i + 10]) * 3.6,
+        );
+        m.rotation.x = mix(
+          m.rotation.x,
+          working ? 0.24 * Math.sin(time * 6 + i) + 0.22 : 0.31 * strike,
+          turn,
+        );
+        m.rotation.z = mix(
+          m.rotation.z,
+          walking ? Math.sin(time * 10 + i) * 0.08 : 0,
+          turn,
+        );
+      } else m.rotation.y = this.heading(k, team);
       if (k >= 5) m.scale.y = w[i + 11] > 0 ? 1 - w[i + 11] / 10 : 1;
       o.shadow.position.set(x, y + 0.045, z);
       o.ring.visible = selection.includes(i) || hover === i;
@@ -636,27 +634,22 @@ export class World {
         m.material.opacity = 1 - u;
       }
     }
-    if (this.software) {
-      const ids = [];
-      for (const [i, o] of this.objects) {
-        const dynamic = w[i] <= 4 || w[i + 11] > 0;
-        o.mesh.layers.set(dynamic ? 1 : 0);
-        o.shadow.layers.set(dynamic ? 1 : 0);
-        o.ring.layers.set(1);
-        if (!dynamic) ids.push(o.id);
-      }
-      this.ghost?.layers.set(1);
-      for (const f of this.fx) f.m.layers.set(1);
-      const key = [this.x, this.z, this.zoom, ...ids].join(",");
-      if (key !== this.cacheKey) {
-        this.camera.layers.set(0);
-        this.renderer.shadowMap.needsUpdate = true;
-        this.renderer.setRenderTarget(this.cache);
-        this.renderer.render(this.scene, this.camera);
-        this.renderer.setRenderTarget(null);
-        this.cacheKey = key;
-      }
-      this.camera.layers.set(1);
+    if (this.softwareView) {
+      this.softwareView.draw(this);
+      return;
+    }
+    // Only completed static geometry casts into the expensive shadow map.
+    // Moving units have independent contact shadows.
+    const ids = [this.sun.position.x, this.sun.position.z];
+    for (const [i, o] of this.objects) {
+      if (w[i] <= 4) continue;
+      o.mesh.castShadow = w[i + 11] <= 0;
+      if (o.mesh.castShadow) ids.push(o.id);
+    }
+    const key = ids.join(",");
+    if (key !== this.shadowKey) {
+      this.shadowKey = key;
+      this.renderer.shadowMap.needsUpdate = true;
     }
     this.renderer.render(this.scene, this.camera);
   }

@@ -117,7 +117,7 @@ let world,
   miniBg,
   dragMini = false;
 const mini = $("#mini"),
-  mc = mini.getContext("2d");
+  mc = mini.getContext("2d", { willReadFrequently: true });
 const tooltip = $("#tooltip");
 const saveKey = () => "dominios-v1-" + accounts.player.user.toLowerCase();
 let mod;
@@ -917,7 +917,13 @@ function frame(t) {
       }
       game.events.length = 0;
     }
-    world.draw(selected, hover, paused ? 0 : dt * speed);
+    world.adapt(dt, t);
+    world.draw(
+      selected,
+      hover,
+      paused ? 0 : dt * speed,
+      timeAccumulator / 0.05,
+    );
     if (t > refresh) {
       update();
       refresh = t + 90;

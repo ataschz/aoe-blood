@@ -202,6 +202,7 @@ export class Game {
     const w = (this.w = new Float64Array(engine.memory.buffer, ptr, 8192));
     this.cmd = (op, a = 0, b = 0, c = 0, d = 0) =>
       engine.command(ptr, w.length, op, a, b, c, d);
+    this.previous = new Float64Array(6000);
     this.map = map;
     this.civs = [civ, enemy];
     this.routes = new Routes(this);
@@ -349,9 +350,9 @@ export class Game {
       this.ai();
     }
     this.routes.refresh();
-    const previous = [];
+    const previous = this.previous;
+    previous.set(w.subarray(0, 6000));
     for (const i of this.all()) {
-      previous.push([i, w[i + 2], w[i + 3], w[i]]);
       if (w[i] <= 4) this.routes.steer(i);
     }
     this.cmd(1, dt);
@@ -368,7 +369,11 @@ export class Game {
         });
       }
     }
-    for (const [i, x, z, k] of previous) {
+    for (let i = 32; i < previous[0]; i += 24) {
+      const k = previous[i],
+        x = previous[i + 2],
+        z = previous[i + 3];
+      if (!k) continue;
       if (!w[i]) this.events.push({ death: true, x, z, k });
       else if (w[i + 18] === 3 && ![3, 5, 8].includes(k)) {
         const j = w[i + 7];
