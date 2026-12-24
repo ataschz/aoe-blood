@@ -126,3 +126,76 @@ test("El cuartel reserva población, cobra una vez y respeta el orden de la cola
   assert.equal(w[10], 15);
   assert.equal(w[12], 0);
 });
+
+test("Cancelar cualquier puesto devuelve el coste y libera población sin desordenar la cola", () => {
+  const g = new Game(engine, 4),
+    w = g.w,
+    hall = g.all(0).find((i) => w[i] === 7);
+  for (const k of [3, 2, 3, 2, 2]) g.cmd(2, hall, k);
+  const food = w[4];
+  advance(g, 0.5);
+  const time = w[hall + 13],
+    before = w[4],
+    gold = w[6];
+  assert.equal(g.cmd(8, hall, 1), 1);
+  assert.equal(w[4], before + 35);
+  assert.equal(w[6], gold + 15);
+  assert.equal(w[hall + 13], time);
+  assert.deepEqual([...w.slice(hall + 14, hall + 18)], [3, 2, 2, 0]);
+  assert.equal(g.cmd(8, hall, 4), -1);
+  assert.equal(g.cmd(8, hall, 0), 1);
+  assert.equal(w[12], 3);
+  assert.equal(w[hall + 13], 8);
+  assert.equal(w[hall + 12], 3);
+  assert(w[4] > food);
+});
+test("La ciudadela envía la cola al recurso y deja de hacerlo cuando se agota", () => {
+  const g = new Game(engine),
+    w = g.w,
+    base = g.bases[0],
+    mine = g.all(2).find((i) => w[i] === 12);
+  for (let n = 0; n < 3; n++) g.cmd(2, base, 1);
+  g.cmd(6, base, mine);
+  const id = w[3];
+  advance(g, 16);
+  const fresh = g.all(0).filter((i) => w[i + 19] > id);
+  assert.equal(fresh.length, 2);
+  assert(fresh.every((i) => w[i + 7] === mine && w[i + 18] === 2));
+  assert.equal(w[base + 7], 0);
+  w[mine + 4] = 0;
+  advance(g, 0.1);
+  assert.equal(w[base + 22], 0);
+  g.cmd(0, 6, 1, -33, 25);
+  advance(g, 3);
+  assert.equal(w[g.all(0).at(-1) + 7], 0);
+});
+test("Los nuevos aldeanos reparan casas y completan obras", () => {
+  const g = new Game(engine),
+    w = g.w,
+    base = g.bases[0],
+    house = g.all(0).find((i) => w[i] === 6);
+  w[house + 4] -= 50;
+  w[house + 11] = 2;
+  g.cmd(6, base, house);
+  g.cmd(2, base, 1);
+  advance(g, 22);
+  assert.equal(w[house + 11], 0);
+  assert.equal(w[house + 4], w[house + 5]);
+});
+test("El cuartel rechaza recursos, ordena marchar y cambia a un objetivo enemigo", () => {
+  const g = new Game(engine),
+    w = g.w,
+    hall = g.all(0).find((i) => w[i] === 7);
+  assert.equal(g.cmd(6, hall, g.all(2)[0]), -1);
+  g.cmd(6, hall, 0, -20, 22);
+  g.cmd(2, hall, 2);
+  g.cmd(2, hall, 3);
+  advance(g, 14);
+  const unit = g.all(0).at(-1);
+  assert(Math.hypot(w[unit + 2] + 20, w[unit + 3] - 22) < 0.6);
+  g.cmd(6, hall, g.bases[1]);
+  advance(g, 3);
+  assert.equal(w[g.all(0).at(-1) + 23], g.bases[1]);
+  g.cmd(7, hall);
+  assert.equal(w[hall + 22], 0);
+});

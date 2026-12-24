@@ -4,7 +4,10 @@
 /// 8/9 destination, 10 cooldown, 11 remaining work, 12 queue, 13 progress,
 /// 14/15 velocity, 16 heading x, 17 heading z, 18 activity, 19 generation,
 /// Structures reuse 14..17 as their four waiting training slots.
-/// 20/21 path waypoint, 22 moving, 23 original order. Slots 6000 onward hold projectiles.
+/// 20/21 path waypoint, 22 moving, 23 original order.
+/// For producers 22 enables a rally, 23 is its target (0 = ground at 8/9).
+/// Keeping rally orders separate from 7 lets a citadel keep firing.
+/// Slots 6000 onward hold projectiles.
 namespace dominios
 
 fn sq(x: f64) -> f64 { x * x }
@@ -162,6 +165,26 @@ fn closest(w: [f64], i: u64, reach: f64) -> u64 {
     }
     best
 }
+fn advance_queue(mut w: [f64], i: u64, slot: u64) {
+    if slot == 0 {
+        w[i+12] = w[i+14]
+        w[i+13] = if w[i+12] > 0.0 { duration(w[i+12]) } else { 0.0 }
+    }
+    let n: u64 = 14
+    if slot > 0 { n = 13+slot }
+    while n < 17 { w[i+n] = w[i+n+1]; n += 1 }
+    w[i+17] = 0.0
+}
+fn cancel_training(mut w: [f64], i: u64, slot: u64) -> f64 {
+    if (w[i] != 5.0 && w[i] != 7.0) || slot > 4 { return -1.0 }
+    let k = if slot == 0 { w[i+12] } else { w[i+13+slot] }
+    if k == 0.0 { return -1.0 }
+    let h = base(w[i+1])
+    for r in 0..4u64 { w[h+r] += price(k,r,w[h+4]) }
+    advance_queue(mut w,i,slot)
+    census(mut w)
+    1.0
+}
 fn produce(mut w: [f64], i: u64, dt: f64) {
     let k = w[i+12]
     if k == 0.0 { return }
@@ -172,12 +195,19 @@ fn produce(mut w: [f64], i: u64, dt: f64) {
     else {
         let x = w[i+2]
         let z = w[i+3] + (w[i+6]+0.7)*(1.0-2.0*team)
-        let _ = spawn(mut w,k,team,x,z)
+        let unit = spawn(mut w,k,team,x,z)
+        if unit == 0 { return }
+        if w[i+22] > 0.0 {
+            w[unit+7] = w[i+23]
+            if k > 1.0 { w[unit+23] = w[i+23] }
+            w[unit+8] = w[i+8]
+            w[unit+9] = w[i+9]
+            w[unit+22] = if w[i+23] == 0.0 { 1.0 } else { 0.0 }
+            w[unit+20] = x
+            w[unit+21] = z
+        }
     }
-    w[i+12] = w[i+14]
-    w[i+13] = if w[i+12] > 0.0 { duration(w[i+12]) } else { 0.0 }
-    for n in 14..17u64 { w[i+n] = w[i+n+1] }
-    w[i+17] = 0.0
+    advance_queue(mut w,i,0)
 }
 
 // A projectile keeps its original trajectory even if its shooter dies.
@@ -232,7 +262,7 @@ fn act(mut w: [f64], i: u64, dt: f64) {
         let enemy = closest(w,i,if mobile { 6.0 } else { reach })
         if enemy != 0 || !mobile { j = enemy }
     }
-    if j == 0 && w[i+23] > 0.0 { j = w[i+23].to_u64() }
+    if mobile && j == 0 && w[i+23] > 0.0 { j = w[i+23].to_u64() }
     w[i+7] = j.to_f64()
     let walking = w[i+22] > 0.0
     if j != 0 {
@@ -328,8 +358,11 @@ fn tick(mut w: [f64], dt: f64) {
             w[i] = 0.0
             let j: u64 = 32
             while j < w[0].to_u64() {
-                if w[j+23] == i.to_f64() { w[j+23] = 0.0 }
-                if w[j+7] == i.to_f64() { w[j+7] = w[j+23] }
+                if w[j+23] == i.to_f64() {
+                    w[j+23] = 0.0
+                    if w[j] >= 5.0 { w[j+22] = 0.0 }
+                }
+                if w[j+7] == i.to_f64() { w[j+7] = if w[j] <= 4.0 { w[j+23] } else { 0.0 } }
                 j += 24
             }
         }
@@ -348,6 +381,20 @@ pub fn command(mut w: [f64], op: u32, a: f64, b: f64, c: f64, d: f64) -> f64 {
     if op == 4 { return duration(a) }
     if op == 5 { return size(a) }
     let i = a.to_u64()
+    if op == 8 { return cancel_training(mut w,i,b.to_u64()) }
+    if w[i] == 5.0 || w[i] == 7.0 {
+        let target = b.to_u64()
+        if target != 0 {
+            if target >= w[0].to_u64() || w[target] == 0.0 { return -1.0 }
+            if w[target+1] == w[i+1] && w[target] < 5.0 { return -1.0 }
+            if w[i] == 7.0 && (w[target+1] == 2.0 || w[target+1] == w[i+1]) { return -1.0 }
+        }
+        w[i+22] = if op == 6 { 1.0 } else { 0.0 }
+        w[i+23] = b
+        w[i+8] = c
+        w[i+9] = d
+        return 1.0
+    }
     w[i+7] = b
     w[i+23] = if w[i] > 1.0 { b } else { 0.0 }
     w[i+8] = c
