@@ -849,3 +849,8 @@ kbd {
     display: none;
   }
 }
+.choices.maps .lakes {
+  background-image: url("../art/lakes.png");
+  background-size: cover;
+  background-position: center;
+}

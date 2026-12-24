@@ -355,9 +355,22 @@ export class Game {
       if (w[i] <= 4) this.routes.steer(i);
     }
     this.cmd(1, dt);
+    for (let p = 6000; p + 8 <= w.length; p += 8) {
+      if (w[p] > 0 && w[p + 7] === w[1]) {
+        const i = w[p + 6];
+        this.events.push({
+          x: w[i + 2],
+          z: w[i + 3],
+          k: w[i],
+          tx: w[p + 3],
+          tz: w[p + 4],
+          flight: w[p],
+        });
+      }
+    }
     for (const [i, x, z, k] of previous) {
       if (!w[i]) this.events.push({ death: true, x, z, k });
-      else if (w[i + 18] === 3) {
+      else if (w[i + 18] === 3 && ![3, 5, 8].includes(k)) {
         const j = w[i + 7];
         this.events.push({ x, z, k, tx: w[j + 2], tz: w[j + 3], i, j });
       }

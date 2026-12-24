@@ -3,7 +3,7 @@
 /// 0 type, 1 faction, 2/3 coordinates, 4/5 hp, 6 radius, 7 target,
 /// 8/9 destination, 10 cooldown, 11 remaining work, 12 queue, 13 progress,
 /// 14/15 velocity, 16 heading x, 17 heading z, 18 activity, 19 generation,
-/// 20/21 path waypoint, 22 moving, 23 reserved.
+/// 20/21 path waypoint, 22 moving, 23 original order. Slots 6000 onward hold projectiles.
 namespace dominios
 
 fn sq(x: f64) -> f64 { x * x }
@@ -36,7 +36,7 @@ fn life(k: f64) -> f64 {
 fn spawn(mut w: [f64], k: f64, team: f64, x: f64, z: f64) -> u64 {
     let i: u64 = 32
     while i < w[0].to_u64() && w[i] != 0.0 { i += 24 }
-    if i+24 > w.len() { return 0 }
+    if i+24 > 6000 || i+24 > w.len() { return 0 }
     if i == w[0].to_u64() { w[0] += 24.0 }
     for n in 0..24u64 { w[i+n] = 0.0 }
     w[i] = k
@@ -44,7 +44,7 @@ fn spawn(mut w: [f64], k: f64, team: f64, x: f64, z: f64) -> u64 {
     w[i+2] = x
     w[i+3] = z
     w[i+4] = life(k)
-    if team < 2.0 && w[base(team)+4] == 3.0 && k >= 5.0 { w[i+4] *= 1.35 }
+    if team < 2.0 && w[base(team)+4] == 3.0 && k >= 5.0 && k < 9.0 { w[i+4] *= 1.35 }
     w[i+5] = w[i+4]
     w[i+6] = size(k)
     w[i+8] = x
@@ -169,6 +169,39 @@ fn produce(mut w: [f64], i: u64, dt: f64) {
     w[i+13] = 0.0
 }
 
+// A projectile keeps its original trajectory even if its shooter dies.
+// The generation prevents an arrow from striking a replacement in a reused slot.
+fn shoot(mut w: [f64], i: u64, j: u64, power: f64, d: f64) {
+    let p: u64 = 6000
+    while p+8 <= w.len() && w[p] > 0.0 { p += 8 }
+    if p+8 > w.len() { return }
+    let flight = std.num.max(0.15,d/17.0)
+    w[p] = flight
+    w[p+1] = j.to_f64()
+    w[p+2] = w[j+19]
+    w[p+3] = w[j+2]+w[j+14]*flight
+    w[p+4] = w[j+3]+w[j+15]*flight
+    w[p+5] = power
+    w[p+6] = i.to_f64()
+    w[p+7] = w[1]
+}
+
+fn impacts(mut w: [f64], dt: f64) {
+    let p: u64 = 6000
+    while p+8 <= w.len() {
+        if w[p] > 0.0 {
+            w[p] -= dt
+            if w[p] <= 0.0 {
+                let j = w[p+1].to_u64()
+                if w[j] > 0.0 && w[p+2] == w[j+19] && sq(w[j+2]-w[p+3])+sq(w[j+3]-w[p+4]) <= sq(w[j+6]+0.24) {
+                    w[j+4] -= w[p+5]
+                }
+            }
+        }
+        p += 8
+    }
+}
+
 fn act(mut w: [f64], i: u64, dt: f64) {
     let k = w[i]
     let h = base(w[i+1])
@@ -184,6 +217,7 @@ fn act(mut w: [f64], i: u64, dt: f64) {
         let enemy = closest(w,i,if mobile { 6.0 } else { reach })
         if enemy != 0 || !mobile { j = enemy }
     }
+    if j == 0 && w[i+23] > 0.0 { j = w[i+23].to_u64() }
     w[i+7] = j.to_f64()
     let walking = w[i+22] > 0.0
     if j != 0 {
@@ -212,7 +246,7 @@ fn act(mut w: [f64], i: u64, dt: f64) {
                 if (k == 4.0 && civ == 0.0) || (k == 3.0 && civ == 1.0) { power *= 1.35 }
                 if w[h+5] == 2.0 { power *= 1.2 }
                 if k == 2.0 && w[j] == 4.0 { power *= 1.6 }
-                w[j+4] -= power
+                if ranged { shoot(mut w,i,j,power,d) } else { w[j+4] -= power }
                 w[i+10] = if ranged { 1.45 } else { 1.05 }
                 w[i+18] = 3.0
             }
@@ -261,6 +295,7 @@ fn separate(mut w: [f64], i: u64) {
 
 fn tick(mut w: [f64], dt: f64) {
     w[1] += dt
+    impacts(mut w,dt)
     let i: u64 = 32
     let end = w[0].to_u64()
     while i < end {
@@ -278,7 +313,8 @@ fn tick(mut w: [f64], dt: f64) {
             w[i] = 0.0
             let j: u64 = 32
             while j < w[0].to_u64() {
-                if w[j+7] == i.to_f64() { w[j+7] = 0.0 }
+                if w[j+23] == i.to_f64() { w[j+23] = 0.0 }
+                if w[j+7] == i.to_f64() { w[j+7] = w[j+23] }
                 j += 24
             }
         }
@@ -298,6 +334,7 @@ pub fn command(mut w: [f64], op: u32, a: f64, b: f64, c: f64, d: f64) -> f64 {
     if op == 5 { return size(a) }
     let i = a.to_u64()
     w[i+7] = b
+    w[i+23] = if w[i] > 1.0 { b } else { 0.0 }
     w[i+8] = c
     w[i+9] = d
     w[i+22] = if b == 0.0 && op == 6 { 1.0 } else { 0.0 }

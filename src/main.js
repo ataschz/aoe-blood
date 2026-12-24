@@ -6,23 +6,16 @@ import {
   createElement,
   Users,
   ChevronDown,
-  ChevronUp,
   Pause,
   Play,
   Menu,
   Swords,
-  Shield,
-  Clock3,
-  ArrowUpFromLine,
   Volume2,
   VolumeX,
   Flag,
-  Crown,
-  MousePointer2,
   LocateFixed,
   BookOpen,
   Home,
-  Square,
   Hand,
   Castle,
   Pickaxe,
@@ -30,20 +23,17 @@ import {
   UserRoundSearch,
   Save,
   FolderOpen,
-  RotateCcw,
   X,
   ChevronsUp,
   MousePointerClick,
   MapPin,
   Move,
-  Sun,
-  Feather,
 } from "lucide";
 import wasm from "./engine.wasm?url";
 import clickSrc from "../art/sound/select.wav";
 import buildSrc from "../art/sound/build.wav";
 import battleSrc from "../art/sound/battle.wav";
-import { World, ground } from "./world.js";
+import { World } from "./world.js";
 import {
   Game,
   clamp,
@@ -203,6 +193,10 @@ function army() {
   else notice("Entrena soldados en el cuartel");
 }
 function purchase(i, k, x, z) {
+  if (!i || !w[i] || w[i + 1] !== 0) {
+    cancel();
+    return;
+  }
   if (paused) {
     notice("Reanuda la partida para dar órdenes");
     return;
@@ -251,7 +245,7 @@ const descriptions = [
   "Desbloquea jinetes y aumenta el ataque un 20 %.",
 ];
 function actions(i) {
-  const k = w[i],
+  const k = i ? w[i] : 0,
     list = [];
   const add = (label, image, tip, run, dim = false) =>
     list.push({ label, image, tip, run, dim });
@@ -705,7 +699,7 @@ function menu() {
             civ: game.civs[0],
             map: game.map,
             enemy: game.civs[1],
-            data: Array.from(w.slice(0, w[0])),
+            data: Array.from(w),
             ai: { aiTime, raid, round },
           }),
         );
@@ -761,23 +755,11 @@ function configure(civ = game.civs[0], map = game.map, enemy = game.civs[1]) {
  <div class="choices civ">${civs.map(([name], i) => '<button class="' + (civ === i ? "active" : "") + '">' + tile(i === 4 ? 16 : i) + name + "</button>").join("")}</div>
  <p>${civs[civ][1]}</p>
  <h3>Campo de batalla</h3>
- <div class="choices maps">${maps.map(([name], i) => '<button class="' + (map === i ? "active" : "") + '">' + (i === 3 ? '<canvas width="250" height="140"></canvas>' : tile(17 + i)) + name + "</button>").join("")}</div>
+ <div class="choices maps">${maps.map(([name], i) => '<button class="' + (map === i ? "active" : "") + '">' + (i === 3 ? '<i class="tile lakes"></i>' : tile(17 + i)) + name + "</button>").join("")}</div>
  <p>${maps[map][1]}</p>
  <footer><label>Rival <select>${options}</select></label><button class="primary" id="start">${icon(Swords)}Comenzar</button></footer>
  <small>Al comenzar se reemplaza la partida actual.</small>`,
   );
-  const c = $(".maps canvas").getContext("2d");
-  for (let z = 0; z < 140; z++)
-    for (let x = 0; x < 250; x++) {
-      const d = shore(3, (x - 125) * 0.21, (z - 70) * 0.39);
-      c.fillStyle =
-        d < 0
-          ? "#298595"
-          : d < 1
-            ? "#dcc284"
-            : ["#5e732f", "#77813a", "#929148"][Math.floor(Math.random() * 3)];
-      c.fillRect(x, z, 1, 1);
-    }
   document
     .querySelectorAll(".civ button")
     .forEach(

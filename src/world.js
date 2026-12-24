@@ -459,7 +459,16 @@ export class World {
         new T.MeshBasicMaterial({ color: 0x4c2614 }),
       );
       this.scene.add(m);
-      this.fx.push({ m, t: 0, life: 0.39, x, z, tx, tz, y: k === 3 ? 1 : 3.3 });
+      this.fx.push({
+        m,
+        t: 0,
+        life: e.flight,
+        x,
+        z,
+        tx,
+        tz,
+        y: k === 3 ? 1 : 3.3,
+      });
     }
   }
   preview(k, x, z, ok) {
@@ -562,14 +571,14 @@ export class World {
       } else if (f.tx !== undefined) {
         m.position.set(
           mix(f.x, f.tx, u),
-          mix(f.y, 0.69, u) + 5 * u * (1 - u),
+          mix(f.y, 0.69, u) + 4.905 * f.life * f.life * u * (1 - u),
           mix(f.z, f.tz, u),
         );
         m.quaternion.setFromUnitVectors(
           new T.Vector3(0, 1, 0),
           new T.Vector3(
             f.tx - f.x,
-            0.69 - f.y + 5 - 10 * u,
+            0.69 - f.y + 4.905 * f.life * f.life * (1 - 2 * u),
             f.tz - f.z,
           ).normalize(),
         );
