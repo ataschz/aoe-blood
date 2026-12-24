@@ -1008,3 +1008,54 @@ kbd {
     display: none;
   }
 }
+
+.entry #hud > :not(#veil, #loading, #notice),
+.entry #field {
+  display: none;
+}
+.entry #veil {
+  background:
+    linear-gradient(90deg, #08151c44, #0b131947),
+    url("../art/lakes.png") center / cover;
+}
+.entry #dialog {
+  background: linear-gradient(150deg, #23353bfa, #0a171dfa);
+  box-shadow:
+    0 0 0 4px #181d21,
+    0 20px 70px #080f15aa;
+}
+.entry #dialog > small:first-child {
+  font: 700 16px var(--display);
+  letter-spacing: 3px;
+  color: var(--gold);
+}
+.entry #dialog.player {
+  padding: 36px 38px;
+}
+#loading a {
+  color: var(--light);
+}
+#alpha {
+  position: absolute;
+  right: var(--pad);
+  top: calc(var(--pad) + 77px);
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  font: 700 12px var(--display);
+  background: #101a20e0;
+  color: var(--light);
+  padding: 4px 10px;
+  border: 1px solid #b69156;
+  border-radius: 3px;
+}
+@media (max-width: 1010px) {
+  #alpha {
+    top: 67px;
+  }
+}
+@media (max-width: 770px) {
+  #alpha {
+    top: 112px;
+    font-size: 10px;
+  }
+}

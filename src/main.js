@@ -29,7 +29,7 @@ import {
   MapPin,
   Move,
 } from "lucide";
-import wasm from "./engine.wasm?url";
+
 import clickSrc from "../art/sound/select.wav";
 import buildSrc from "../art/sound/build.wav";
 import battleSrc from "../art/sound/battle.wav";
@@ -88,7 +88,7 @@ function play(i = 0) {
   lastSound = performance.now();
 }
 $("#hud").innerHTML = `
- <div id="shade"></div>
+ <div id="shade"></div><div id="alpha">Alpha</div>
  <button id="faction" class="panel" data-tip="Elegir civilización y mapa"><span class="pennant">${crest}</span><div><h2></h2><small></small></div>${icon(ChevronDown, 16)}</button>
  <div id="stock" class="panel">${[...resources, "Población"].map((name, i) => '<div data-tip="' + name + '">' + (i === 4 ? icon(Users, 26) : tile(12 + i)) + "<b></b></div>").join("")}</div>
  <div id="controls"><div class="panel"><button id="pause" data-tip="Pausa · Espacio">${icon(Pause, 19)}</button><time>00:00</time><button id="speed" data-tip="Velocidad de juego">1×</button></div><button id="menu" class="panel" data-tip="Menú · Esc">${icon(Menu, 25)}</button></div>
@@ -97,7 +97,7 @@ $("#hud").innerHTML = `
  <div id="chart" class="panel"><div id="region"></div><canvas id="mini" width="400" height="320"></canvas><button id="locate" data-tip="Ir a tu ciudadela · H">${icon(LocateFixed, 18)}</button></div>
  <div id="dragbox"></div><div id="notice"></div><div id="tooltip"></div><div id="bars"></div>
  <div id="veil" hidden><section class="panel" id="dialog"></section></div>
- <div id="loading">${crest}<h1>Dominios</h1><p>Preparando el campo de batalla…</p></div>`;
+ <div id="loading">${crest}<h1>Dominios · Alpha</h1><p>Comprobando sesión…</p></div>`;
 let world,
   game,
   w,
@@ -105,7 +105,7 @@ let world,
   hover = 0,
   speed = 1,
   paused = false,
-  mode = "",
+  mode = "entry",
   building = 0,
   keys = new Set(),
   drag = null,
@@ -119,10 +119,31 @@ let world,
 const mini = $("#mini"),
   mc = mini.getContext("2d");
 const tooltip = $("#tooltip");
-const saveKey = "dominios-v1";
-const mod = await WebAssembly.compile(await (await fetch(wasm)).arrayBuffer());
+const saveKey = () => "dominios-v1-" + accounts.player.user.toLowerCase();
+let mod;
+async function launch(civ, map, enemy, saved = null) {
+  if (!accounts.player || !$("#loading").hidden) return;
+  $("#loading p").textContent = "Preparando el campo de batalla…";
+  $("#loading").hidden = false;
+  try {
+    mod = await accounts.engine();
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
+    world ??= new World(field);
+    start(civ, map, enemy, saved);
+  } catch (err) {
+    console.error(err);
+    $("#loading").hidden = true;
+    notice(
+      "No se pudo iniciar. Comprueba tu conexión y que WebGL 2 esté disponible.",
+      5500,
+    );
+  }
+}
 function start(civ = 0, map = 0, enemy = (civ + 1) % 5, saved = null) {
   game = new Game(mod, civ, map, enemy);
+  document.body.classList.remove("entry");
   w = game.w;
   if (saved) {
     w.fill(0);
@@ -160,7 +181,7 @@ function notice(text, timeout = 2600) {
 }
 function cancel() {
   building = 0;
-  world.preview(0);
+  world?.preview(0);
   $("#notice").classList.remove("show");
   $("#dragbox").hidden = true;
   drag = null;
@@ -644,8 +665,11 @@ function pause() {
   play();
 }
 function close() {
-  if (w[2]) return;
+  if (!game || w[2]) return;
   if (mode === "player") $("#dialog").replaceChildren();
+  $("#hud")
+    .querySelectorAll(":scope > .panel, #controls")
+    .forEach((el) => (el.inert = false));
   mode = "";
   $("#veil").hidden = true;
   tooltip.hidden = true;
@@ -656,13 +680,16 @@ function modal(title, id, body) {
   keys.clear();
   tooltip.hidden = true;
   mode = id;
+  $("#hud")
+    .querySelectorAll(":scope > .panel, #controls")
+    .forEach((el) => (el.inert = true));
   $("#veil").hidden = false;
   $("#dialog").className = "panel " + id;
   $("#dialog").innerHTML =
-    (w[2]
+    (!game || w[2]
       ? ""
       : '<button id="close" aria-label="Cerrar">' + icon(X) + "</button>") +
-    "<small>Dominios</small><h1>" +
+    "<small>Dominios · Alpha</small><h1>" +
     title +
     "</h1>" +
     body;
@@ -678,22 +705,23 @@ function snapshot() {
     ai: { aiTime, raid, round },
   };
 }
-const restore = (saved) => start(saved.civ, saved.map, saved.enemy, saved);
+const restore = (saved) => launch(saved.civ, saved.map, saved.enemy, saved);
 const accounts = playerAccounts({
   modal,
-  canSave: () => !w[2],
+  canSave: () => game && !w[2],
   icon,
   clock,
   snapshot,
   restore,
-  reset: () => start(),
+  locked: () => !game,
+  lobby: () => configure(),
   notice,
 });
 function menu() {
   const ended = w[2] > 0;
   let saved;
   try {
-    saved = JSON.parse(localStorage.getItem(saveKey));
+    saved = JSON.parse(localStorage.getItem(saveKey()));
   } catch {}
   modal(
     ended ? (w[2] === 1 ? "Victoria" : "Derrota") : "Partida en pausa",
@@ -720,7 +748,7 @@ function menu() {
     };
     $("#save").onclick = () => {
       try {
-        localStorage.setItem(saveKey, JSON.stringify(snapshot()));
+        localStorage.setItem(saveKey(), JSON.stringify(snapshot()));
         close();
         notice("Partida guardada en este navegador");
       } catch {
@@ -728,8 +756,7 @@ function menu() {
       }
     };
   }
-  if (saved)
-    $("#load").onclick = () => start(saved.civ, saved.map, saved.enemy, saved);
+  if (saved) $("#load").onclick = () => restore(saved);
   $("#sound").onclick = () => {
     audible = !audible;
     menu();
@@ -752,7 +779,15 @@ function guide() {
   );
   $("#back").onclick = menu;
 }
-function configure(civ = game.civs[0], map = game.map, enemy = game.civs[1]) {
+function configure(
+  civ = game?.civs[0] ?? 0,
+  map = game?.map ?? 0,
+  enemy = game?.civs[1] ?? 1,
+) {
+  let local;
+  try {
+    local = JSON.parse(localStorage.getItem(saveKey()));
+  } catch {}
   const options = civs
     .map(
       ([label], i) =>
@@ -775,8 +810,8 @@ function configure(civ = game.civs[0], map = game.map, enemy = game.civs[1]) {
  <h3>Campo de batalla</h3>
  <div class="choices maps">${maps.map(([name], i) => '<button class="' + (map === i ? "active" : "") + '">' + (i === 3 ? '<i class="tile lakes"></i>' : tile(17 + i)) + name + "</button>").join("")}</div>
  <p>${maps[map][1]}</p>
- <footer><label>Rival <select>${options}</select></label><button class="primary" id="start">${icon(Swords)}Comenzar</button></footer>
- <small>Al comenzar se reemplaza la partida actual.</small>`,
+ <footer><label>Rival IA <select>${options}</select></label><button class="primary" id="start">${icon(Swords)}Comenzar</button></footer>
+ ${game ? "<small>Al comenzar se reemplaza la partida actual.</small>" : `<div class="links"><button id="profile">Mi cuenta · ${accounts.player.user}</button>${accounts.player.saved ? '<button id="continue-cloud">Cargar de la nube</button>' : ""}${local ? '<button id="local">Cargar local</button>' : ""}</div>`}`,
   );
   document
     .querySelectorAll(".civ button")
@@ -789,12 +824,10 @@ function configure(civ = game.civs[0], map = game.map, enemy = game.civs[1]) {
     .querySelectorAll(".maps button")
     .forEach((el, i) => (el.onclick = () => configure(civ, i, enemy)));
   $("select").onchange = (e) => (enemy = Number(e.target.value));
-  $("#start").onclick = () => {
-    $("#loading").hidden = false;
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => start(civ, map, enemy)),
-    );
-  };
+  if ($("#profile")) $("#profile").onclick = accounts.profile;
+  if ($("#continue-cloud")) $("#continue-cloud").onclick = accounts.load;
+  if ($("#local")) $("#local").onclick = () => restore(local);
+  $("#start").onclick = () => launch(civ, map, enemy);
 }
 $("#faction").onclick = () => configure();
 $("#pause").onclick = pause;
@@ -807,7 +840,7 @@ $("#speed").onclick = () => {
 $("#locate").onclick = () => center(game.bases[0]);
 window.onkeydown = (e) => {
   const k = e.key.toLowerCase();
-  if (e.repeat || accounts?.busy) return;
+  if (!game || e.repeat || accounts.busy || !$("#loading").hidden) return;
   if (k === "escape") {
     if (mode) {
       if (w[2]) menu();
@@ -843,9 +876,10 @@ window.onblur = () => {
   dragMini = false;
   $("#dragbox").hidden = true;
 };
-window.onresize = () => world.resize();
+window.onresize = () => world?.resize();
 document.onvisibilitychange = () => {
   if (document.hidden && !mode && !paused) pause();
+  if (!document.hidden && game) accounts.check();
 };
 let last = 0,
   refresh = 0;
@@ -892,12 +926,14 @@ function frame(t) {
   }
   requestAnimationFrame(frame);
 }
-try {
-  world = new World(field);
-  start();
+if (location.protocol === "file:") {
+  $("#loading p").innerHTML =
+    '<a href="https://ataschz.me/dominios">Inicia sesión en ataschz.me para jugar</a>';
+} else {
+  await accounts.init();
+  $("#loading").hidden = true;
+  setInterval(() => {
+    if (!document.hidden && game) accounts.check();
+  }, 120_000);
   requestAnimationFrame(frame);
-} catch (err) {
-  $("#loading p").textContent =
-    "No se pudo iniciar el juego. Comprueba que WebGL 2 esté disponible.";
-  console.error(err);
 }

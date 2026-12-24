@@ -9,7 +9,6 @@ import {
 import { civs, maps } from "./game.js";
 
 const $ = (selector) => document.querySelector(selector);
-const enabled = location.origin === "https://ataschz.me";
 
 export function playerAccounts({
   modal,
@@ -18,11 +17,10 @@ export function playerAccounts({
   clock,
   snapshot,
   restore,
-  reset,
+  lobby,
+  locked,
   notice,
 }) {
-  if (!enabled) return null;
-
   const badge = document.createElement("button");
   badge.id = "account";
   badge.className = "panel";
@@ -52,6 +50,8 @@ export function playerAccounts({
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(20000),
       });
+      if (action === "engine" && response.ok)
+        return WebAssembly.compile(await response.arrayBuffer());
       result = await response.json();
     } catch {
       throw new Error(
@@ -59,11 +59,11 @@ export function playerAccounts({
       );
     }
     if (response.status === 401) {
-      setPlayer(null);
-      form();
+      location.reload();
     }
     if (!response.ok)
       throw new Error(result.error || "No se pudo completar la operación.");
+    if (!result.user && player) location.reload();
     setPlayer(result);
     return result;
   }
@@ -109,7 +109,7 @@ export function playerAccounts({
     show(
       title,
       `
-      <p>${remove ? "Se eliminarán tu cuenta y tu partida en la nube. Esta acción es permanente." : recover ? "Introduce el código que guardaste al crear tu cuenta. Se cerrarán las sesiones anteriores." : "Guarda una partida y continúa en otro dispositivo. También puedes jugar como invitado."}</p>
+      <p>${remove ? "Se eliminarán tu cuenta y tu partida en la nube. Esta acción es permanente." : recover ? "Introduce el código que guardaste al crear tu cuenta. Se cerrarán las sesiones anteriores." : "Necesitas una cuenta para jugar. Guarda tu partida y continúa en otro dispositivo."}</p>
       <form id="player-form">
        ${remove ? "" : '<label>Nombre de jugador<input name="name" autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" autocapitalize="off" spellcheck="false" placeholder="3–20 letras sin tildes, números o _"></label>'}
        ${recover ? '<label>Código de recuperación<input name="code" autocomplete="off" required maxlength="45" spellcheck="false" autocapitalize="off"></label>' : ""}
@@ -138,12 +138,12 @@ export function playerAccounts({
       run(async () => {
         const result = await request(action, body);
         if (remove) {
-          reset();
+          location.reload();
           notice("Cuenta eliminada");
           return;
         }
         if (result.recoveryCode) backup(result.recoveryCode);
-        else profile();
+        else lobby();
       });
     };
   }
@@ -165,7 +165,7 @@ export function playerAccounts({
         message("Selecciona y copia el código manualmente.");
       }
     };
-    $("#done").onclick = profile;
+    $("#done").onclick = lobby;
   }
   function confirm(title, description, label, task) {
     show(
@@ -197,13 +197,13 @@ export function playerAccounts({
   function load() {
     confirm(
       "Cargar partida",
-      "Se perderán los cambios sin guardar de la partida en pantalla.",
+      "Se cargará tu última partida de la nube. Si estás jugando, perderás los cambios sin guardar.",
       "Cargar",
       async () => {
         const result = await request("load", { name: player.user });
         if (!result.save)
           throw new Error("La cuenta no tiene ninguna partida guardada.");
-        restore(result.save);
+        await restore(result.save);
         notice("Partida recuperada de la nube");
       },
     );
@@ -221,11 +221,13 @@ export function playerAccounts({
       <div class="save-slot">${icon(Cloud, 24)}<div><small>Partida en la nube</small><p>${saved ? civs[saved.civ][0] + " · " + maps[saved.map][0] + " · " + clock(saved.seconds) : "Todavía no hay una partida guardada."}</p></div></div>
       ${saved ? '<button class="primary" id="cloud-load">Cargar partida</button>' : ""}
       ${canSave() ? '<button id="cloud-save">' + icon(CloudUpload, 19) + "Guardar en la nube</button>" : ""}
+      ${locked() ? '<button class="primary" id="to-setup">Elegir civilización</button>' : ""}
       <button id="logout">${icon(LogOut, 19)}Cerrar sesión</button>
       <div class="links"><button id="reload-player">${icon(RefreshCw, 14)} Actualizar</button><button id="remove-player">Eliminar cuenta</button></div>
     `,
     );
     $("#player-name").textContent = player.user;
+    if (locked()) $("#to-setup").onclick = lobby;
     if (saved) $("#cloud-load").onclick = load;
     if ($("#cloud-save")) $("#cloud-save").onclick = save;
     $("#reload-player").onclick = () =>
@@ -237,21 +239,44 @@ export function playerAccounts({
     $("#logout").onclick = () =>
       confirm(
         "Cerrar sesión",
-        "Se iniciará una partida de invitado. Los cambios sin guardar se perderán.",
+        "Tendrás que volver a iniciar sesión. Los cambios sin guardar se perderán.",
         "Cerrar sesión",
         async () => {
           await request("logout", { name: player.user });
-          reset();
+          location.reload();
           notice("Sesión cerrada");
         },
       );
   }
   badge.onclick = profile;
   setPlayer(null);
-  const ready = request("session").catch(() => {});
-  badge.disabled = true;
-  ready.finally(() => (badge.disabled = false));
   return {
+    async init() {
+      try {
+        await request("session");
+        if (player) lobby();
+        else form();
+      } catch (err) {
+        form();
+        message(err.message);
+      }
+    },
+    profile,
+    load,
+    get player() {
+      return player;
+    },
+    engine: () => request("engine", { name: player.user }),
+    async check() {
+      if (busy || !player) return;
+      const user = player.user;
+      try {
+        const result = await request("session");
+        if (result.user !== user) location.reload();
+      } catch {
+        notice("Sin conexión. No se pudo comprobar la sesión.");
+      }
+    },
     get busy() {
       return busy;
     },
@@ -265,7 +290,6 @@ export function playerAccounts({
     },
     bind() {
       $("#account-menu").onclick = async () => {
-        await ready;
         profile();
       };
     },
