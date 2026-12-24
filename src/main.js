@@ -34,6 +34,7 @@ import clickSrc from "../art/sound/select.wav";
 import buildSrc from "../art/sound/build.wav";
 import battleSrc from "../art/sound/battle.wav";
 import { playerAccounts } from "./accounts.js";
+import { producer, intent, productionPanel } from "./orders.js";
 import { World } from "./world.js";
 import {
   Game,
@@ -92,7 +93,11 @@ $("#hud").innerHTML = `
  <button id="faction" class="panel" data-tip="Elegir civilización y mapa"><span class="pennant">${crest}</span><div><h2></h2><small></small></div>${icon(ChevronDown, 16)}</button>
  <div id="stock" class="panel">${[...resources, "Población"].map((name, i) => '<div data-tip="' + name + '">' + (i === 4 ? icon(Users, 26) : tile(12 + i)) + "<b></b></div>").join("")}</div>
  <div id="controls"><div class="panel"><button id="pause" data-tip="Pausa · Espacio">${icon(Pause, 19)}</button><time>00:00</time><button id="speed" data-tip="Velocidad de juego">1×</button></div><button id="menu" class="panel" data-tip="Menú · Esc">${icon(Menu, 25)}</button></div>
+ <svg id="route" width="100%" height="100%"><line stroke="#ffe590" stroke-width="2" stroke-dasharray="6 6"/></svg>
+ <div id="marker">${icon(Flag, 30)}</div>
  <div id="info" class="panel"></div>
+ <div id="squad" class="panel" hidden></div>
+ <div id="production" class="panel" hidden></div><div id="hint"></div>
  <div id="commands" class="panel"></div>
  <div id="chart" class="panel"><div id="region"></div><canvas id="mini" width="400" height="320"></canvas><button id="locate" data-tip="Ir a tu ciudadela · H">${icon(LocateFixed, 18)}</button></div>
  <div id="dragbox"></div><div id="notice"></div><div id="tooltip"></div><div id="bars"></div>
@@ -110,6 +115,9 @@ let world,
   keys = new Set(),
   drag = null,
   pointer = [0, 0],
+  onField = false,
+  edge = [0, 0],
+  previewIds = null,
   timeAccumulator = 0,
   dirty = "",
   noticeTimer,
@@ -119,6 +127,14 @@ let world,
 const mini = $("#mini"),
   mc = mini.getContext("2d", { willReadFrequently: true });
 const tooltip = $("#tooltip");
+const production = productionPanel({
+  tile,
+  flag: icon(Flag, 16),
+  close: icon(X, 16),
+  notice,
+  update,
+  paused: () => paused,
+});
 const saveKey = () => "dominios-v1-" + accounts.player.user.toLowerCase();
 let mod;
 async function launch(civ, map, enemy, saved = null) {
@@ -167,6 +183,7 @@ function start(civ = 0, map = 0, enemy = (civ + 1) % 5, saved = null) {
   chartBase();
   update();
   world.draw(selected, hover, 0);
+  last = 0;
   $("#loading").hidden = true;
 }
 function notice(text, timeout = 2600) {
@@ -185,10 +202,12 @@ function cancel() {
   $("#notice").classList.remove("show");
   $("#dragbox").hidden = true;
   drag = null;
+  edge = [0, 0];
+  previewIds = null;
   field.style.cursor = "default";
 }
 function select(ids) {
-  selected = ids;
+  selected = ids.filter((i) => w[i]);
   dirty = "";
   cancel();
   update();
@@ -282,12 +301,13 @@ function actions(i) {
       " s\n" +
       descriptions[n] +
       "\n" +
-      cost(n);
+      cost(n) +
+      (n < 5 ? "\nMayús + clic para añadir hasta 5" : "");
     add(
       label,
       n === 14 ? icon(ChevronsUp, 36) : tile(icons[n]),
       tip,
-      () => {
+      (event) => {
         if (build) {
           if (game.prices(n).some((v, j) => w[4 + j] < v)) {
             notice("Recursos insuficientes");
@@ -300,6 +320,16 @@ function actions(i) {
             0,
           );
           play();
+        } else if (event?.shiftKey && n < 5 && !paused) {
+          let count = 0;
+          while (count < 5 && game.cmd(2, i, n) > 0) count++;
+          if (!count) purchase(i, n);
+          else {
+            dirty = "";
+            update();
+            play();
+            notice(names[n] + " · " + count + " en cola", 1200);
+          }
         } else purchase(i, n);
       },
       (!!w[i + 12] && (n === 14 || w[i + 12] === 14 || w[i + 17] > 0)) ||
@@ -350,31 +380,58 @@ function actions(i) {
     );
   return list;
 }
+const mineIcon = icon(Pickaxe, 14),
+  healthIcon = icon(Heart, 14);
 function update() {
+  const setText = (el, v) => {
+    if (el.textContent !== String(v)) el.textContent = v;
+  };
   const stock = document.querySelectorAll("#stock b");
-  for (let r = 0; r < 4; r++) stock[r].textContent = Math.floor(w[4 + r]);
-  stock[4].textContent = w[10] + " / " + Math.min(60, w[11]);
-  $("time").textContent = clock(w[1]);
-  $("#faction small").textContent = w[9] === 1 ? "Edad I" : "Edad II";
+  for (let r = 0; r < 4; r++) setText(stock[r], Math.floor(w[4 + r]));
+  setText(stock[4], w[10] + " / " + Math.min(60, w[11]));
+  setText($("time"), clock(w[1]));
+  setText($("#faction small"), w[9] === 1 ? "Edad I" : "Edad II");
   selected = selected.filter((i) => w[i]);
   const i = selected[0] || 0,
     k = i ? w[i] : 0,
     team = w[i + 1];
-  const list = actions(i);
-  const key = [
+  production.draw(game, selected);
+  const state = [
     selected.join(","),
     k,
     w[i + 12],
     w[i + 11] > 0,
+    k >= 5 && w[i + 17] > 0,
     w[9],
-    list.map((x) => +x.dim),
+    ...[1, 2, 3, 4, 6, 7, 8, 9, 14].map((kind) =>
+      game.prices(kind).some((v, j) => w[4 + j] < v),
+    ),
   ].join(":");
-  if (key !== dirty) {
-    dirty = key;
+  if (state !== dirty) {
+    dirty = state;
+    const list = actions(i);
     hotkeys = list;
     const civ = game.civs[team],
       n = k === 5 ? (civ === 4 ? 16 : civ) : icons[k];
     const title = selected.length > 1 ? "Grupo · " + selected.length : names[k];
+    const squad = $("#squad");
+    squad.hidden = selected.length < 2;
+    if (!squad.hidden) {
+      squad.replaceChildren();
+      for (const type of [1, 2, 3, 4]) {
+        const units = selected.filter((j) => w[j] === type);
+        if (!units.length) continue;
+        const pick = document.createElement("button");
+        pick.innerHTML = tile(icons[type]) + "× " + units.length;
+        pick.dataset.tip = names[type] + " · Seleccionar solo este tipo";
+        pick.setAttribute("aria-label", pick.dataset.tip);
+        pick.onclick = () => {
+          tooltip.hidden = true;
+          select(units);
+        };
+        squad.append(pick);
+      }
+    }
     const info = $("#info");
     info.innerHTML = k
       ? `<div class="portrait">${tile(n)}</div><div class="details"><small>${team === 2 ? "Recurso" : civs[civ][0] + (team ? " · Rival" : "")}</small><h2>${title}</h2><div class="life"><span></span></div><div class="hp"></div></div>`
@@ -387,9 +444,9 @@ function update() {
       .join("");
     document.querySelectorAll("#commands button").forEach((el, j) => {
       el.dataset.tip = list[j].tip;
-      el.onclick = () => {
+      el.onclick = (event) => {
         tooltip.hidden = true;
-        list[j].run();
+        list[j].run(event);
       };
     });
   }
@@ -401,9 +458,10 @@ function update() {
       : w[i + 11]
         ? 1 - w[i + 11] / game.cmd(4, k)
         : null;
-    $(".life span").style.width = 100 * (progress ?? a / b) + "%";
+    $(".life span").style.transform =
+      "scaleX(" + clamp(progress ?? a / b, 0, 1) + ")";
     $(".life span").style.background = progress === null ? "" : "#ecb755";
-    $(".hp").innerHTML =
+    const hp =
       progress !== null
         ? (w[i + 12] ? names[w[i + 12]] : "Construyendo") +
           " · " +
@@ -412,30 +470,61 @@ function update() {
           (w[i + 14] && w[i + 12]
             ? "  +" + w.slice(i + 14, i + 18).filter(Boolean).length
             : "")
-        : icon(k >= 9 ? Pickaxe : Heart, 14) + Math.ceil(a) + " / " + b;
+        : (k >= 9 ? mineIcon : healthIcon) + Math.ceil(a) + " / " + b;
+    if ($(".hp").dataset.content !== hp) {
+      $(".hp").dataset.content = hp;
+      $(".hp").innerHTML = hp;
+    }
   }
   chart();
-  bars();
 }
+const healthBars = new Map();
 function bars() {
-  const html = [];
-  for (const [i, o] of world.objects) {
-    if (!w[i] || w[i] > 9) continue;
-    if (
-      (w[i + 4] === w[i + 5] || w[i] === 9) &&
-      !w[i + 11] &&
-      !(selected.includes(i) && w[i] < 5) &&
-      i !== hover
-    )
-      continue;
-    const [x, y] = world.screen(w[i + 2], o.h + 0.39, w[i + 3]);
-    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
-    const fraction = w[i + 11] ? 1 - w[i + 11] / 8 : w[i + 4] / w[i + 5];
-    html.push(
-      `<div style="left:${x}px;top:${y}px;width:${w[i] >= 5 ? 74 : 34}px"><span style="background:${w[i + 1] ? "#e35239" : "#60d697"};width:${fraction * 100}%"></span></div>`,
-    );
+  for (const [i, el] of healthBars) {
+    if (!world.objects.has(i)) {
+      el.remove();
+      healthBars.delete(i);
+    }
   }
-  $("#bars").innerHTML = html.join("");
+  for (const [i, o] of world.objects) {
+    const existing = healthBars.get(i);
+    if (
+      !w[i] ||
+      w[i] > 9 ||
+      ((w[i + 4] === w[i + 5] || w[i] === 9) &&
+        !w[i + 11] &&
+        !(previewIds ?? selected).includes(i) &&
+        i !== hover)
+    ) {
+      if (existing) existing.hidden = true;
+      continue;
+    }
+    const pos = o.mesh.position;
+    const [x, y] = world.screen(
+      pos.x,
+      pos.y + o.h * o.mesh.scale.y + 0.3,
+      pos.z,
+    );
+    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) {
+      if (existing) existing.hidden = true;
+      continue;
+    }
+    let el = healthBars.get(i);
+    if (!el) {
+      el = document.createElement("div");
+      el.append(document.createElement("span"));
+      $("#bars").append(el);
+      healthBars.set(i, el);
+    }
+    if (el.hidden) el.hidden = false;
+    el.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
+    el.style.width = w[i] >= 5 ? "74px" : "34px";
+    el.firstChild.style.background = w[i + 1] ? "#e35239" : "#60d697";
+    el.firstChild.style.transform =
+      "scaleX(" +
+      clamp(w[i + 11] ? 1 - w[i + 11] / 8 : w[i + 4] / w[i + 5], 0, 1) +
+      ")";
+  }
 }
 function chartBase() {
   miniBg = document.createElement("canvas");
@@ -484,6 +573,19 @@ function chart() {
       mc.fillRect(x - 4, y - 4, 8, 8);
     }
   }
+  const selectedBase = selected[0];
+  if (producer(w, selectedBase) && w[selectedBase + 22]) {
+    const j = w[selectedBase + 23];
+    const x = 200 + 5 * (j ? w[j + 2] : w[selectedBase + 8]),
+      y = 160 + 5 * (j ? w[j + 3] : w[selectedBase + 9]);
+    mc.strokeStyle = "#fff095";
+    mc.lineWidth = 3;
+    mc.beginPath();
+    mc.moveTo(200 + 5 * w[selectedBase + 2], 160 + 5 * w[selectedBase + 3]);
+    mc.lineTo(x, y);
+    mc.stroke();
+    mc.strokeRect(x - 6, y - 6, 12, 12);
+  }
   const [x, z] = world.point(0, 0);
   mc.strokeStyle = "#fff6d7";
   mc.lineWidth = 3;
@@ -495,13 +597,18 @@ function chart() {
   );
 }
 function order(j, x, z) {
-  const ids = selected.filter((i) => w[i + 1] === 0 && w[i] <= 4);
-  if (!ids.length) return notice("Selecciona primero una unidad");
   if (paused) return notice("Reanuda la partida para dar órdenes");
-  if (!j && !land(game.map, x, z, 0.2)) return notice("Destino inaccesible");
-  if (j && w[j + 1] !== 1 && !ids.some((i) => w[i] === 1))
-    return notice("Selecciona un aldeano para esta tarea");
-  game.order(ids, j, x, z);
+  const action = intent(game, selected, j, x, z);
+  if (action.error) return notice(action.error);
+  if (action.rally) {
+    const base = selected[0];
+    if (game.cmd(6, base, j, x, z) < 0) return notice("Destino no válido");
+    update();
+    notice("Destino · " + action.label, 1450);
+  } else {
+    game.order(selected, j, x, z);
+    notice(action.label, 850);
+  }
   world.pulse(
     j ? w[j + 2] : x,
     j ? w[j + 3] : z,
@@ -515,8 +622,11 @@ function minimap(e) {
     z = ((e.clientY - r.top) / r.height) * 64 - 32;
   if (e.button === 2) {
     const j = game
-      .all(1)
-      .find((i) => Math.hypot(w[i + 2] - x, w[i + 3] - z) < 2.9);
+      .all()
+      .filter((i) => w[i + 1] === 1 || w[i] >= 5)
+      .map((i) => [i, Math.hypot(w[i + 2] - x, w[i + 3] - z)])
+      .filter(([i, d]) => d < Math.max(1.25, w[i + 6]))
+      .sort((a, b) => a[1] - b[1])[0]?.[0];
     order(j || 0, x, z);
   } else {
     world.x = x;
@@ -525,7 +635,9 @@ function minimap(e) {
   }
 }
 mini.onpointerdown = (e) => {
+  if (mode) return;
   dragMini = e.button === 0;
+  if (dragMini) mini.setPointerCapture(e.pointerId);
   minimap(e);
 };
 mini.onpointermove = (e) => {
@@ -544,6 +656,8 @@ field.onpointerdown = (e) => {
     order(world.hit(x, y), ...world.point(x, y));
     return;
   }
+  if (e.button === 1) e.preventDefault();
+  edge = [0, 0];
   field.setPointerCapture(e.pointerId);
   drag = {
     x,
@@ -554,22 +668,44 @@ field.onpointerdown = (e) => {
     cz: world.z,
   };
 };
+function inBox(x, y, a, b) {
+  return game.all(0).filter((i) => {
+    const pos = world.objects.get(i)?.mesh.position;
+    if (!pos || w[i] > 4) return false;
+    const [sx, sy] = world.screen(pos.x, pos.y + 0.54, pos.z);
+    return (sx - x) * (sx - a) <= 0 && (sy - y) * (sy - b) <= 0;
+  });
+}
 field.onpointermove = (e) => {
+  if (mode) return;
   const x = e.clientX,
     y = e.clientY;
   pointer = [x, y];
+  onField = true;
+  if (e.pointerType === "mouse" && !drag) {
+    const velocity = (v, limit) =>
+      clamp((v - limit + 26) / 24, 0, 1) - clamp((26 - v) / 24, 0, 1);
+    edge = [velocity(x, innerWidth), velocity(y, innerHeight)];
+  }
   hover = world.hit(x, y);
   field.style.cursor = building ? "crosshair" : hover ? "pointer" : "default";
   if (!drag) return;
   const dx = x - drag.x,
     dy = y - drag.y;
   if (drag.pan) {
+    field.style.cursor = "grabbing";
     const [a, b] = world.point(x, y),
       [c, d] = world.point(drag.x, drag.y);
     world.x = drag.cx + c - a;
     world.z = drag.cz + d - b;
     world.focus();
   } else if (!building) {
+    if (Math.hypot(dx, dy) < 6) {
+      previewIds = null;
+      $("#dragbox").hidden = true;
+      return;
+    }
+    previewIds = inBox(drag.x, drag.y, x, y);
     const box = $("#dragbox");
     box.hidden = false;
     Object.assign(box.style, {
@@ -580,11 +716,18 @@ field.onpointermove = (e) => {
     });
   }
 };
-field.onpointerleave = () => (hover = 0);
+field.onpointerleave = () => {
+  hover = 0;
+  onField = false;
+  edge = [0, 0];
+};
 window.onpointerup = (e) => {
   dragMini = false;
   if (!drag) return;
+  if (e.button === 2) return;
   const { x, y, pan, touch } = drag;
+  previewIds = null;
+  field.style.cursor = "default";
   drag = null;
   $("#dragbox").hidden = true;
   const a = e.clientX,
@@ -593,10 +736,7 @@ window.onpointerup = (e) => {
     [tx, tz] = world.point(a, b);
   if (Math.hypot(x - a, y - b) > 6) {
     if (pan || building) return;
-    const ids = game.all(0).filter((i) => {
-      const [sx, sy] = world.screen(w[i + 2], 0.54, w[i + 3]);
-      return w[i] <= 4 && (sx - x) * (sx - a) <= 0 && (sy - y) * (sy - b) <= 0;
-    });
+    const ids = inBox(x, y, a, b);
     select(
       e.shiftKey
         ? [
@@ -607,7 +747,8 @@ window.onpointerup = (e) => {
           ]
         : ids,
     );
-  } else if (building) {
+  } else if (pan && !touch) return;
+  else if (building) {
     if (!game.valid(building, tx, tz)) {
       notice("Elige terreno libre para construir");
       return;
@@ -615,7 +756,8 @@ window.onpointerup = (e) => {
     purchase(selected[0], building, tx, tz);
   } else if (
     touch &&
-    selected.some((i) => w[i + 1] === 0 && w[i] <= 4) &&
+    (producer(w, selected[0]) ||
+      selected.some((i) => w[i + 1] === 0 && w[i] <= 4)) &&
     (!j || w[j + 1] !== 0 || w[j] >= 9 || w[j + 11])
   )
     order(j, tx, tz);
@@ -627,10 +769,22 @@ window.onpointerup = (e) => {
 field.ondblclick = (e) => {
   const j = world.hit(e.clientX, e.clientY);
   if (j && w[j] <= 4 && w[j + 1] === 0)
-    select(game.all(0).filter((i) => w[i] === w[j]));
+    select(
+      game.all(0).filter((i) => {
+        const [x, y] = world.screen(w[i + 2], 0.5, w[i + 3]);
+        return (
+          w[i] === w[j] &&
+          x >= 0 &&
+          y >= 0 &&
+          x <= innerWidth &&
+          y <= innerHeight
+        );
+      }),
+    );
 };
 field.onwheel = (e) => {
   e.preventDefault();
+  if (mode) return;
   const [x, z] = world.point(e.clientX, e.clientY);
   world.zoom = clamp(world.zoom * Math.exp(-e.deltaY * 0.0011), 0.68, 2.1);
   world.focus();
@@ -680,6 +834,8 @@ function modal(title, id, body) {
   keys.clear();
   tooltip.hidden = true;
   mode = id;
+  onField = false;
+  hover = 0;
   $("#hud")
     .querySelectorAll(":scope > .panel, #controls")
     .forEach((el) => (el.inert = true));
@@ -771,8 +927,9 @@ function guide() {
     "help",
     `<p>Destruye la ciudadela roja y protege la tuya. Tu rival son los ${civs[game.civs[1]][0]}.</p>
  <p>${icon(MousePointerClick)} Clic para seleccionar, arrastra para formar un grupo. Mayús añade unidades. Clic derecho para mover, recoger, construir o atacar.</p>
- <p>${icon(Move)} WASD, flechas o botón central para moverte. Rueda para acercarte. Pulsa en el minimapa para viajar.</p>
+ <p>${icon(Move)} Lleva el ratón al borde del mapa o arrastra con el botón central. Usa la rueda para acercarte y el minimapa para viajar. También puedes usar WASD o las flechas.</p>
  <p>${icon(Pickaxe)} Envía aldeanos a una granja, frutales, bosque, oro o piedra. Asigna varios a una obra para acelerarla. Las casas aumentan tu límite hasta 60.</p>
+ <p>${icon(Flag)} Selecciona la ciudadela o un cuartel y haz clic derecho para fijar el destino de las próximas unidades. Los aldeanos pueden ir a trabajar o reparar. Haz clic en un puesto para cancelarlo. Mayús + clic entrena hasta cinco.</p>
  <p>${icon(Swords)} Entrena soldados en el cuartel. Pulsa G para reunirlos y Asaltar para atacar. Avanza a la Edad II en la ciudadela para desbloquear jinetes.</p>
  <p>H · Ciudadela &nbsp; B · Cuartel &nbsp; I · Aldeano inactivo<br>Espacio · Pausa &nbsp; Esc · Cancelar o abrir menú</p>
  <button id="back" class="primary">Volver</button>`,
@@ -866,11 +1023,14 @@ window.onkeydown = (e) => {
     e.preventDefault();
     guide();
   }
-  const idx = "qerty".indexOf(k);
-  if (idx >= 0) hotkeys[idx]?.run();
+  const idx = k.length === 1 ? "qerty".indexOf(k) : -1;
+  if (idx >= 0) hotkeys[idx]?.run(e);
 };
 window.onkeyup = (e) => keys.delete(e.key.toLowerCase());
-window.onblur = () => {
+window.onpointercancel = window.onblur = () => {
+  edge = [0, 0];
+  previewIds = null;
+  onField = false;
   keys.clear();
   drag = null;
   dragMini = false;
@@ -888,8 +1048,8 @@ function frame(t) {
   last = t;
   if (!mode) {
     const down = (a, b) => Number(keys.has(a) || keys.has(b));
-    const dx = down("d", "arrowright") - down("a", "arrowleft"),
-      dz = down("s", "arrowdown") - down("w", "arrowup");
+    const dx = down("d", "arrowright") - down("a", "arrowleft") + edge[0],
+      dz = down("s", "arrowdown") - down("w", "arrowup") + edge[1];
     if (dx || dz) {
       world.x += (dx * dt * 15) / world.zoom;
       world.z += (dz * dt * 15) / world.zoom;
@@ -917,12 +1077,33 @@ function frame(t) {
       }
       game.events.length = 0;
     }
+    if (onField && !drag) {
+      hover = world.hit(...pointer);
+      field.style.cursor = building
+        ? "crosshair"
+        : hover
+          ? "pointer"
+          : edge.some(Boolean)
+            ? "move"
+            : "default";
+    }
     world.adapt(dt, t);
     world.draw(
-      selected,
+      previewIds ?? selected,
       hover,
       paused ? 0 : dt * speed,
       timeAccumulator / 0.05,
+    );
+    bars();
+    production.track(
+      game,
+      world,
+      selected,
+      hover,
+      pointer,
+      drag,
+      previewIds?.length ?? 0,
+      building,
     );
     if (t > refresh) {
       update();
