@@ -89,17 +89,19 @@ function play(i = 0) {
   lastSound = performance.now();
 }
 $("#hud").innerHTML = `
- <div id="shade"></div><div id="alpha">Alpha</div>
+ <div id="shade"></div>
+ <svg id="route" width="100%" height="100%"><line stroke="#ffe590" stroke-width="2" stroke-dasharray="6 6"/></svg>
+ <div id="marker">${icon(Flag, 30)}</div>
+ <div id="interface"><div id="alpha">Alpha</div>
  <button id="faction" class="panel" data-tip="Elegir civilización y mapa"><span class="pennant">${crest}</span><div><h2></h2><small></small></div>${icon(ChevronDown, 16)}</button>
  <div id="stock" class="panel">${[...resources, "Población"].map((name, i) => '<div data-tip="' + name + '">' + (i === 4 ? icon(Users, 26) : tile(12 + i)) + "<b></b></div>").join("")}</div>
  <div id="controls"><div class="panel"><button id="pause" data-tip="Pausa · Espacio">${icon(Pause, 19)}</button><time>00:00</time><button id="speed" data-tip="Velocidad de juego">1×</button></div><button id="menu" class="panel" data-tip="Menú · Esc">${icon(Menu, 25)}</button></div>
- <svg id="route" width="100%" height="100%"><line stroke="#ffe590" stroke-width="2" stroke-dasharray="6 6"/></svg>
- <div id="marker">${icon(Flag, 30)}</div>
  <div id="info" class="panel"></div>
  <div id="squad" class="panel" hidden></div>
  <div id="production" class="panel" hidden></div><div id="hint"></div>
  <div id="commands" class="panel"></div>
  <div id="chart" class="panel"><div id="region"></div><canvas id="mini" width="400" height="320"></canvas><button id="locate" data-tip="Ir a tu ciudadela · H">${icon(LocateFixed, 18)}</button></div>
+ </div>
  <div id="dragbox"></div><div id="notice"></div><div id="tooltip"></div><div id="bars"></div>
  <div id="veil" hidden><section class="panel" id="dialog"></section></div>
  <div id="loading">${crest}<h1>Dominios · Alpha</h1><p>Comprobando sesión…</p></div>`;
@@ -127,6 +129,30 @@ let world,
 const mini = $("#mini"),
   mc = mini.getContext("2d", { willReadFrequently: true });
 const tooltip = $("#tooltip");
+const ui = $("#interface");
+const scaleKey = "dominios-ui-scale";
+const defaultScale = 80;
+let uiScale = defaultScale;
+function applyScale(value, persist = true) {
+  uiScale = clamp(Math.round(value / 5) * 5, 70, 100);
+  ui.style.zoom = uiScale / 100;
+  if ($("#ui-scale")) {
+    $("#ui-scale").value = uiScale;
+    $("#ui-value").textContent = uiScale + " %";
+    $("#ui-scale").setAttribute("aria-valuetext", uiScale + " %");
+  }
+  tooltip.hidden = true;
+  if (persist) {
+    try {
+      localStorage.setItem(scaleKey, String(uiScale));
+    } catch {}
+  }
+}
+try {
+  const saved = Number(localStorage.getItem(scaleKey));
+  if (saved >= 70 && saved <= 100) uiScale = saved;
+} catch {}
+applyScale(uiScale, false);
 const production = productionPanel({
   tile,
   flag: icon(Flag, 16),
@@ -821,9 +847,7 @@ function pause() {
 function close() {
   if (!game || w[2]) return;
   if (mode === "player") $("#dialog").replaceChildren();
-  $("#hud")
-    .querySelectorAll(":scope > .panel, #controls")
-    .forEach((el) => (el.inert = false));
+  ui.inert = false;
   mode = "";
   $("#veil").hidden = true;
   tooltip.hidden = true;
@@ -836,9 +860,7 @@ function modal(title, id, body) {
   mode = id;
   onField = false;
   hover = 0;
-  $("#hud")
-    .querySelectorAll(":scope > .panel, #controls")
-    .forEach((el) => (el.inert = true));
+  ui.inert = true;
   $("#veil").hidden = false;
   $("#dialog").className = "panel " + id;
   $("#dialog").innerHTML =
@@ -889,11 +911,20 @@ function menu() {
  <button id="new">${icon(Flag)}Nueva escaramuza</button>
  ${ended ? "" : '<button id="save">' + icon(Save) + "Guardar en este equipo</button>"}
  ${saved ? '<button id="load">' + icon(FolderOpen) + "Cargar local · " + civs[saved.civ][0] + " · " + clock(saved.data[1]) + "</button>" : ""}
+ <div class="scale-control">
+   <label for="ui-scale">Tamaño de interfaz</label>
+   <output id="ui-value" for="ui-scale"></output>
+   <input type="range" id="ui-scale" min="70" max="100" step="5">
+   <button id="ui-reset" type="button" aria-label="Restablecer tamaño de interfaz">Restablecer</button>
+ </div>
  <button id="guide">${icon(BookOpen)}Cómo jugar</button>
  <button id="sound">${icon(audible ? Volume2 : VolumeX)}Sonido ${audible ? "activado" : "desactivado"}</button>
  `,
   );
   accounts?.bind();
+  applyScale(uiScale, false);
+  $("#ui-scale").oninput = (e) => applyScale(e.target.valueAsNumber);
+  $("#ui-reset").onclick = () => applyScale(defaultScale);
   if (!ended) {
     $("#resume").onclick = () => {
       if (paused) {
@@ -931,6 +962,7 @@ function guide() {
  <p>${icon(Pickaxe)} Envía aldeanos a una granja, frutales, bosque, oro o piedra. Asigna varios a una obra para acelerarla. Las casas aumentan tu límite hasta 60.</p>
  <p>${icon(Flag)} Selecciona la ciudadela o un cuartel y haz clic derecho para fijar el destino de las próximas unidades. Los aldeanos pueden ir a trabajar o reparar. Haz clic en un puesto para cancelarlo. Mayús + clic entrena hasta cinco.</p>
  <p>${icon(Swords)} Entrena soldados en el cuartel. Pulsa G para reunirlos y Asaltar para atacar. Avanza a la Edad II en la ciudadela para desbloquear jinetes.</p>
+ <p>Interfaz · Usa − y + para cambiar el tamaño de los paneles. Pulsa 0 para restablecerlo.</p>
  <p>H · Ciudadela &nbsp; B · Cuartel &nbsp; I · Aldeano inactivo<br>Espacio · Pausa &nbsp; Esc · Cancelar o abrir menú</p>
  <button id="back" class="primary">Volver</button>`,
   );
@@ -1007,6 +1039,17 @@ window.onkeydown = (e) => {
     return;
   }
   if (mode) return;
+  if (
+    !e.ctrlKey &&
+    !e.metaKey &&
+    !e.altKey &&
+    ["-", "+", "=", "0"].includes(k)
+  ) {
+    e.preventDefault();
+    applyScale(k === "0" ? defaultScale : uiScale + (k === "-" ? -5 : 5));
+    notice("Tamaño de interfaz · " + uiScale + " %", 1100);
+    return;
+  }
   keys.add(k);
   if (k === " ") {
     e.preventDefault();

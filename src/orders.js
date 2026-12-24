@@ -128,11 +128,7 @@ export function productionPanel({ tile, flag, close, notice, update, paused }) {
           : "Clic derecho para " +
             (rally ? "asignar · " : "") +
             task(w, hover).toLowerCase());
-    } else if (rally)
-      text =
-        w[i] === 5
-          ? "Clic derecho en terreno, recurso o edificio"
-          : "Clic derecho en terreno o enemigo";
+    } else if (rally) text = "";
     else text = "Clic derecho para mover · Mayús + clic para agrupar";
     if (hint.textContent !== text) hint.textContent = text;
   }

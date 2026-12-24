@@ -461,6 +461,7 @@ kbd {
   line-height: 1.4;
   z-index: 3;
 }
+#hint:empty,
 #tooltip:empty {
   display: none;
 }
@@ -1004,11 +1005,6 @@ kbd {
     display: none;
   }
 }
-@media (max-width: 370px) {
-  #controls #speed {
-    display: none;
-  }
-}
 
 .entry #hud > :not(#veil, #loading, #notice),
 .entry #field {
@@ -1245,5 +1241,178 @@ kbd {
 @media (max-width: 770px) {
   #squad {
     bottom: 207px;
+  }
+}
+
+/* Only the controls scale. Selection, health bars and rally paths use screen pixels. */
+#interface {
+  position: absolute;
+  inset: 0;
+}
+#dialog.options {
+  padding: 22px 28px;
+}
+#dialog.options > button:not(#close) {
+  padding: 8px 12px;
+  margin-top: 7px;
+  font-size: 16px;
+}
+#dialog.options h1 {
+  font-size: 25px;
+  margin-bottom: 6px;
+}
+#dialog.options p {
+  margin: 6px auto 12px;
+}
+.scale-control {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  text-align: left;
+  gap: 5px 16px;
+  padding: 12px 0 6px;
+  font-size: 16px;
+}
+#ui-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--light);
+}
+#ui-scale {
+  width: 100%;
+  margin: 0;
+  height: 24px;
+  accent-color: var(--gold);
+  cursor: pointer;
+  touch-action: none;
+}
+#ui-reset {
+  font-size: 14px;
+  color: var(--gold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#veil:has(.scale-control:focus-within) {
+  backdrop-filter: none;
+  background: #09111640;
+}
+@media (min-width: 771px) {
+  #dialog:not(.options) {
+    zoom: 0.9;
+  }
+}
+@media (max-height: 600px) {
+  #dialog.options {
+    padding: 16px 25px;
+  }
+  #dialog.options > button:not(#close) {
+    padding: 6px 10px;
+  }
+}
+
+@media (max-width: 410px) {
+  #controls #speed {
+    display: none;
+  }
+  #interface {
+    --pad: 8px;
+  }
+  #faction {
+    min-width: 0;
+    gap: 0;
+    padding: 0 6px 0 46px;
+  }
+  #faction h2 {
+    font-size: 12px;
+  }
+  #faction > svg {
+    display: none;
+  }
+  #stock {
+    padding: 0 3px;
+  }
+  #stock > div,
+  #stock > div:last-child {
+    min-width: 0;
+    padding: 0 4px;
+    gap: 3px;
+  }
+  #stock .tile {
+    width: 22px;
+    height: 22px;
+  }
+  #stock b {
+    font-size: 12px;
+  }
+  #info {
+    width: 168px;
+  }
+  #chart {
+    width: 116px;
+    padding: 5px;
+  }
+  #locate {
+    left: auto;
+    right: 3px;
+    bottom: 3px;
+    padding: 3px;
+  }
+  #production,
+  #squad {
+    bottom: 228px;
+  }
+  #dialog footer {
+    flex-wrap: wrap;
+  }
+  #dialog footer label {
+    justify-content: center;
+    width: 100%;
+  }
+  #dialog footer button {
+    width: 100%;
+  }
+}
+@media (min-width: 550px) and (max-width: 770px) and (max-height: 450px) {
+  #interface {
+    --pad: 8px;
+  }
+  #info,
+  #chart {
+    bottom: var(--pad);
+  }
+  #info {
+    width: 154px;
+  }
+  .portrait {
+    display: none;
+  }
+  #production,
+  #squad {
+    bottom: 110px;
+  }
+  #commands {
+    left: 53%;
+    padding: 7px;
+    gap: 4px;
+  }
+  #commands button {
+    width: clamp(43px, 8vw, 54px);
+    font-size: 11px;
+  }
+  #commands button span {
+    width: 40px;
+    height: 40px;
+  }
+  #chart {
+    width: 116px;
+  }
+  #locate {
+    left: auto;
+    right: 4px;
+    bottom: 4px;
+    padding: 3px;
+  }
+  #alpha {
+    top: 70px;
   }
 }

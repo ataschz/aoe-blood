@@ -23,9 +23,12 @@ Desde la ciudadela puedes entrenar aldeanos y avanzar a la segunda edad. El avan
 | Mover, atacar, recoger, terminar una obra o reparar | Clic derecho sobre el destino |
 | Desplazar la cámara | Llevar el ratón al borde, arrastrar con el botón central, usar el minimapa, WASD o flechas |
 | Acercar y alejar | Rueda del ratón |
+| Cambiar el tamaño de los paneles | − y + para ajustar, 0 para volver al 80 % |
 | Ciudadela, cuartel, ejército, aldeano inactivo | H, B, G, I |
 | Acciones de la selección | Q, E, R, T, Y |
 | Pausa, ayuda y menú | Espacio, F1 y Esc |
+
+En **Esc → Tamaño de interfaz** puedes ajustar los paneles del 70 % al 100 % sin cambiar el zoom del mapa. La preferencia queda guardada en este navegador.
 
 ## Producción y destinos
 
