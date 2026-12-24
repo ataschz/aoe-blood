@@ -1,0 +1,313 @@
+/// Dominios. Fixed-step simulation. Host holds one buffer in wasm memory.
+/// Header 0..31, then 24 doubles per entity. Slots are stable while alive.
+/// 0 type, 1 faction, 2/3 coordinates, 4/5 hp, 6 radius, 7 target,
+/// 8/9 destination, 10 cooldown, 11 remaining work, 12 queue, 13 progress,
+/// 14/15 velocity, 16 heading x, 17 heading z, 18 activity, 19 generation,
+/// 20/21 path waypoint, 22 moving, 23 reserved.
+namespace dominios
+
+fn sq(x: f64) -> f64 { x * x }
+fn distance(w: [f64], i: u64, j: u64) -> f64 {
+    std.f64.sqrt(sq(w[i+2]-w[j+2]) + sq(w[i+3]-w[j+3]))
+}
+fn base(team: f64) -> u64 { if team == 1.0 { 16 } else { 4 } }
+
+fn size(k: f64) -> f64 {
+    if k <= 4.0 { return if k == 4.0 { 0.41 } else { 0.29 } }
+    if k == 5.0 { return 2.85 }
+    if k == 6.0 { return 1.4 }
+    if k == 7.0 { return 2.0 }
+    if k == 8.0 { return 1.03 }
+    if k == 9.0 { return 1.7 }
+    1.28
+}
+fn life(k: f64) -> f64 {
+    if k == 1.0 { return 55.0 }
+    if k == 2.0 { return 135.0 }
+    if k == 3.0 { return 78.0 }
+    if k == 4.0 { return 190.0 }
+    if k == 5.0 { return 1800.0 }
+    if k == 6.0 { return 360.0 }
+    if k == 7.0 { return 750.0 }
+    if k == 8.0 { return 520.0 }
+    if k == 9.0 { return 600.0 }
+    1800.0
+}
+fn spawn(mut w: [f64], k: f64, team: f64, x: f64, z: f64) -> u64 {
+    let i: u64 = 32
+    while i < w[0].to_u64() && w[i] != 0.0 { i += 24 }
+    if i+24 > w.len() { return 0 }
+    if i == w[0].to_u64() { w[0] += 24.0 }
+    for n in 0..24u64 { w[i+n] = 0.0 }
+    w[i] = k
+    w[i+1] = team
+    w[i+2] = x
+    w[i+3] = z
+    w[i+4] = life(k)
+    if team < 2.0 && w[base(team)+4] == 3.0 && k >= 5.0 { w[i+4] *= 1.35 }
+    w[i+5] = w[i+4]
+    w[i+6] = size(k)
+    w[i+8] = x
+    w[i+9] = z
+    w[i+17] = 1.0
+    w[3] += 1.0
+    w[i+19] = w[3]
+    i
+}
+
+fn price(k: f64, r: u64, civ: f64) -> f64 {
+    if r == 0 {
+        if k == 1.0 { return 45.0 }
+        if k == 2.0 { return if civ == 4.0 { 35.0 } else { 55.0 } }
+        if k == 3.0 { return 40.0 }
+        if k == 4.0 { return 85.0 }
+        if k == 14.0 { return 320.0 }
+    }
+    if r == 1 {
+        if k == 3.0 { return 35.0 }
+        if k == 6.0 { return 75.0 }
+        if k == 7.0 { return 150.0 }
+        if k == 8.0 { return 65.0 }
+        if k == 9.0 { return 60.0 }
+    }
+    if r == 2 {
+        if k == 2.0 { return 15.0 }
+        if k == 4.0 { return 60.0 }
+        if k == 14.0 { return 175.0 }
+    }
+    if r == 3 && k == 8.0 { return 90.0 }
+    0.0
+}
+fn duration(k: f64) -> f64 {
+    if k == 1.0 { return 6.0 }
+    if k == 4.0 { return 12.0 }
+    if k == 14.0 { return 24.0 }
+    8.0
+}
+fn census(mut w: [f64]) {
+    for h in [4u64,16u64] {
+        w[h+6] = 0.0
+        w[h+7] = 0.0
+        w[h+8] = 0.0
+    }
+    let i: u64 = 32
+    while i < w[0].to_u64() {
+        let h = base(w[i+1])
+        if w[i] > 0.0 && w[i] <= 4.0 { w[h+6] += 1.0 }
+        if w[i] == 5.0 { w[h+7] += 12.0 }
+        if w[i] == 6.0 && w[i+11] <= 0.0 { w[h+7] += 8.0 }
+        if w[i+12] > 0.0 && w[i+12] < 14.0 { w[h+8] += 1.0 }
+        i += 24
+    }
+}
+
+fn buy(mut w: [f64], i: u64, k: f64, x: f64, z: f64) -> f64 {
+    let team = w[i+1]
+    let h = base(team)
+    let civ = w[h+4]
+    let building = k >= 6.0 && k <= 9.0
+    if w[i+11] > 0.0 || w[i+12] > 0.0 { return -1.0 }
+    if building {
+        if w[i] != 1.0 { return -4.0 }
+        let j: u64 = 32
+        while j < w[0].to_u64() {
+            if w[j] >= 5.0 && sq(w[j+2]-x)+sq(w[j+3]-z) < sq(w[j+6]+size(k)+0.4) { return -4.0 }
+            j += 24
+        }
+    } else {
+        if k == 14.0 && w[h+5] > 1.0 { return -5.0 }
+        if k == 4.0 && w[h+5] < 2.0 { return -5.0 }
+        if (k == 1.0 || k == 14.0) && w[i] != 5.0 { return -4.0 }
+        if k >= 2.0 && k <= 4.0 && w[i] != 7.0 { return -4.0 }
+        if k <= 4.0 && w[h+6]+w[h+8] >= std.num.min(60.0,w[h+7]) { return -3.0 }
+    }
+    for r in 0..4u64 { if w[h+r] < price(k,r,civ) { return -2.0 } }
+    if building {
+        let j = spawn(mut w,k,team,x,z)
+        if j == 0 { return -4.0 }
+        w[j+11] = duration(k)
+        w[i+7] = j.to_f64()
+        w[i+22] = 0.0
+    } else {
+        w[i+12] = k
+        w[i+13] = duration(k)
+    }
+    for r in 0..4u64 { w[h+r] -= price(k,r,civ) }
+    census(mut w)
+    1.0
+}
+
+fn closest(w: [f64], i: u64, reach: f64) -> u64 {
+    let j: u64 = 32
+    let best: u64 = 0
+    let limit = reach + 0.01
+    while j < w[0].to_u64() {
+        if w[j] > 0.0 && w[j+1] != w[i+1] && w[j+1] < 2.0 && w[j+4] > 0.0 {
+            let d = distance(w,i,j)-w[j+6]
+            if d < limit {
+                limit = d
+                best = j
+            }
+        }
+        j += 24
+    }
+    best
+}
+fn produce(mut w: [f64], i: u64, dt: f64) {
+    let k = w[i+12]
+    if k == 0.0 { return }
+    w[i+13] -= dt
+    if w[i+13] > 0.0 { return }
+    let team = w[i+1]
+    if k == 14.0 { w[base(team)+5] = 2.0 }
+    else {
+        let x = w[i+2]
+        let z = w[i+3] + (w[i+6]+0.7)*(1.0-2.0*team)
+        let _ = spawn(mut w,k,team,x,z)
+    }
+    w[i+12] = 0.0
+    w[i+13] = 0.0
+}
+
+fn act(mut w: [f64], i: u64, dt: f64) {
+    let k = w[i]
+    let h = base(w[i+1])
+    let civ = w[h+4]
+    let mobile = k <= 4.0
+    let ranged = k == 3.0 || k == 5.0 || k == 8.0
+    let reach: f64 = if k == 8.0 { 8.0 } else if ranged { 6.0 } else { w[i+6]+0.47 }
+    w[i+18] = 0.0
+    w[i+10] -= dt
+    let j = w[i+7].to_u64()
+    if j > 0 && w[j] == 0.0 { j = 0 }
+    if !mobile || (k > 1.0 && w[i+22] == 0.0 && (j == 0 || w[j] >= 5.0)) {
+        let enemy = closest(w,i,if mobile { 6.0 } else { reach })
+        if enemy != 0 || !mobile { j = enemy }
+    }
+    w[i+7] = j.to_f64()
+    let walking = w[i+22] > 0.0
+    if j != 0 {
+        let d = distance(w,i,j)
+        let job = w[j+1] == w[i+1] || w[j+1] == 2.0
+        if d <= w[j+6]+reach {
+            walking = false
+            if d > 0.001 {
+                w[i+16] = (w[j+2]-w[i+2])/d
+                w[i+17] = (w[j+3]-w[i+3])/d
+            }
+            if job && k == 1.0 {
+                w[i+18] = 2.0
+                if w[j+11] > 0.0 {
+                    w[j+11] = std.num.max(0.0,w[j+11]-dt)
+                } else if w[j] >= 9.0 {
+                    let r = if w[j] == 9.0 { 0u64 } else { w[j].to_u64()-10 }
+                    let yield_rate: f64 = if civ == 2.0 { 3.75 } else { 3.0 }
+                    let amount = std.num.min(w[j+4],dt*yield_rate)
+                    w[h+r] += amount
+                    w[j+4] -= amount
+                } else if w[j+4] < w[j+5] { w[j+4] = std.num.min(w[j+5],w[j+4]+dt*12.0) }
+                else { w[i+7] = 0.0 }
+            } else if !job && w[i+10] <= 0.0 {
+                let power: f64 = if k == 1.0 { 4.0 } else if k == 2.0 { 17.0 } else if k == 3.0 { 13.0 } else if k == 4.0 { 26.0 } else if k == 8.0 { 21.0 } else { 9.0 }
+                if (k == 4.0 && civ == 0.0) || (k == 3.0 && civ == 1.0) { power *= 1.35 }
+                if w[h+5] == 2.0 { power *= 1.2 }
+                if k == 2.0 && w[j] == 4.0 { power *= 1.6 }
+                w[j+4] -= power
+                w[i+10] = if ranged { 1.45 } else { 1.05 }
+                w[i+18] = 3.0
+            }
+        } else { walking = mobile }
+    } else if walking && sq(w[i+8]-w[i+2])+sq(w[i+9]-w[i+3]) < 0.17 {
+        walking = false
+        w[i+22] = 0.0
+    }
+    if !mobile { return }
+    let vx: f64 = 0.0
+    let vz: f64 = 0.0
+    if walking {
+        let dx = w[i+20]-w[i+2]
+        let dz = w[i+21]-w[i+3]
+        let d = std.num.max(0.001,std.f64.sqrt(dx*dx+dz*dz))
+        let speed: f64 = if k == 4.0 { 4.6 } else if k == 1.0 { 2.45 } else { 2.9 }
+        vx = speed*dx/d
+        vz = speed*dz/d
+        w[i+16] = dx/d
+        w[i+17] = dz/d
+        w[i+18] = 1.0
+    }
+    w[i+14] += (vx-w[i+14])*dt*9.0
+    w[i+15] += (vz-w[i+15])*dt*9.0
+    w[i+2] += w[i+14]*dt
+    w[i+3] += w[i+15]*dt
+}
+
+fn separate(mut w: [f64], i: u64) {
+    let j: u64 = 32
+    while j < w[0].to_u64() {
+        if w[j] > 0.0 && j != i {
+            let d = distance(w,i,j)
+            let overlap = w[i+6]+w[j+6]-d
+            if overlap > 0.0 {
+                let push = if w[j] <= 4.0 { overlap*0.48 } else { overlap }
+                if d > 0.0001 {
+                    w[i+2] += (w[i+2]-w[j+2])*push/d
+                    w[i+3] += (w[i+3]-w[j+3])*push/d
+                } else { w[i+2] += push }
+            }
+        }
+        j += 24
+    }
+}
+
+fn tick(mut w: [f64], dt: f64) {
+    w[1] += dt
+    let i: u64 = 32
+    let end = w[0].to_u64()
+    while i < end {
+        let k = w[i]
+        if k > 0.0 && w[i+4] > 0.0 && w[i+11] <= 0.0 {
+            if k == 5.0 || k == 7.0 { produce(mut w,i,dt) }
+            if k <= 5.0 || k == 8.0 { act(mut w,i,dt) }
+        }
+        i += 24
+    }
+    i = 32
+    while i < end {
+        if w[i] > 0.0 && w[i+4] <= 0.0 {
+            if w[i] == 5.0 { w[2] = 2.0-w[i+1] }
+            w[i] = 0.0
+            let j: u64 = 32
+            while j < w[0].to_u64() {
+                if w[j+7] == i.to_f64() { w[j+7] = 0.0 }
+                j += 24
+            }
+        }
+        if w[i] > 0.0 && w[i] <= 4.0 { separate(mut w,i) }
+        i += 24
+    }
+    census(mut w)
+}
+
+@export("command")
+pub fn command(mut w: [f64], op: u32, a: f64, b: f64, c: f64, d: f64) -> f64 {
+    if op == 0 { return spawn(mut w,a,b,c,d).to_f64() }
+    if op == 1 { tick(mut w,a); return w[2] }
+    if op == 2 { return buy(mut w,a.to_u64(),b,c,d) }
+    if op == 3 { return price(a,b.to_u64(),c) }
+    if op == 4 { return duration(a) }
+    if op == 5 { return size(a) }
+    let i = a.to_u64()
+    w[i+7] = b
+    w[i+8] = c
+    w[i+9] = d
+    w[i+22] = if b == 0.0 && op == 6 { 1.0 } else { 0.0 }
+    1.0
+}
+
+test "Gothic infantry costs less food and Persian cavalry needs the second age" {
+    assert price(2.0,0,4.0) < price(2.0,0,0.0)
+    let w = Vec.filled<f64>(128,0.0)
+    w[0] = 32.0
+    let i = spawn(mut w.items.slice_mut(0,128),7.0,0.0,0.0,0.0)
+    assert buy(mut w.items.slice_mut(0,128),i,4.0,0.0,0.0) == -5.0
+}

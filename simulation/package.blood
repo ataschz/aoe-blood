@@ -1,0 +1,7 @@
+Package {
+    name: "dominios"
+    entry: "dominios.command"
+    src: "."
+    caps: []
+    ffi: Ffi { symbols: ["command"] }
+}
