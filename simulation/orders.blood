@@ -1,0 +1,77 @@
+/// Orders from a person. Both players run this same check on every order, so
+/// neither side can spend what it lacks or command what it does not own.
+namespace dominios
+
+fn owned(w: [f64], id: f64, team: f64) -> bool {
+    if !(id >= 32.0 && id < w[0]) { return false }
+    let i = id.to_u64()
+    (i-32)%24 == 0 && w[i] > 0.0 && w[i+1] == team
+}
+fn within(v: f64, limit: f64) -> f64 {
+    if v >= -limit && v <= limit { return v }
+    if v > limit { limit } else if v < -limit { -limit } else { 0.0 }
+}
+fn sold(k: f64) -> bool {
+    for n in [1.0f64,2.0f64,3.0f64,4.0f64,6.0f64,7.0f64,8.0f64,9.0f64,14.0f64] { if k == n { return true } }
+    false
+}
+
+/// Operations: 1 buy k, 2 go or act on a target, 3 halt, 4 set a rally,
+/// 5 clear it, 6 cancel training slot k, 7 surrender. Identifiers wait in aux.
+/// Returns 1, or a negative reason with nothing changed.
+@export("issue")
+pub fn issue(mut w: [f64], mut aux: [f64], team: f64, op: u32, count: u32, target: u32, k: f64, x: f64, z: f64) -> f64 {
+    if w[2] != 0.0 || !(team == 0.0 || team == 1.0) { return -1.0 }
+    if op == 7 {
+        w[2] = 2.0-team
+        return 1.0
+    }
+    // Units may die or change hands while an order travels. Keep what remains.
+    let kept: u64 = 0
+    let asked = std.num.min(count.to_u64(),248u64)
+    for n in 0..asked {
+        if owned(w,aux[IDS+n],team) {
+            aux[IDS+kept] = aux[IDS+n]
+            kept += 1
+        }
+    }
+    if kept == 0 { return -1.0 }
+    let i = aux[IDS].to_u64()
+    let j = target.to_u64()
+    if j != 0 && !(j >= 32 && j < w[0].to_u64() && (j-32)%24 == 0 && w[j] > 0.0) { return -1.0 }
+    let px = within(x,40.0)
+    let pz = within(z,32.0)
+    if op == 1 { return if sold(k) { buy(mut w,i,k,px,pz) } else { -4.0 } }
+    if op == 2 {
+        march(mut w,aux,kept,j,px,pz)
+        return 1.0
+    }
+    if op == 3 {
+        for n in 0..kept {
+            let unit = aux[IDS+n].to_u64()
+            if mobile(w,unit) { send(mut w,unit,0,0.0,0.0,false) }
+        }
+        return 1.0
+    }
+    if w[i] != 5.0 && w[i] != 7.0 { return -1.0 }
+    if op == 4 { return if w[i+11] > 0.0 { -1.0 } else { rally(mut w,i,j,px,pz,true) } }
+    if op == 5 { return rally(mut w,i,0,0.0,0.0,false) }
+    if op == 6 && k >= 0.0 && k <= 4.0 { return cancel_training(mut w,i,k.to_u64()) }
+    -1.0
+}
+
+test "Nobody commands the other side or buys what is not for sale" {
+    let w = Vec.filled<f64>(8192,0.0)
+    let aux = Vec.filled<f64>(9600,0.0)
+    found(mut w,0.0,1.0,2.0,1.0,2.0)
+    let mine = first(w,0.0,5.0)
+    let theirs = first(w,1.0,5.0)
+    aux[IDS] = mine.to_f64()
+    assert issue(mut w,mut aux,1.0,1,1,0,1.0,0.0,0.0) < 0.0
+    assert issue(mut w,mut aux,0.0,1,1,0,5.0,0.0,0.0) < 0.0
+    assert issue(mut w,mut aux,0.0,1,1,0,1.0,0.0,0.0) == 1.0
+    aux[IDS] = theirs.to_f64()
+    assert issue(mut w,mut aux,1.0,1,1,0,1.0,0.0,0.0) == 1.0
+    assert issue(mut w,mut aux,1.0,7,0,0,0.0,0.0,0.0) == 1.0
+    assert w[2] == 1.0
+}

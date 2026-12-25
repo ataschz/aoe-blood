@@ -55,8 +55,15 @@ export function playerAccounts({
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(20000),
       });
-      if (action === "engine" && response.ok)
-        return WebAssembly.compile(await response.arrayBuffer());
+      if (action === "engine" && response.ok) {
+        const bytes = await response.arrayBuffer();
+        // Two people can only play together with exactly the same engine.
+        const digest = await crypto.subtle.digest("SHA-256", bytes);
+        const version = Array.from(new Uint8Array(digest).slice(0, 8), (n) =>
+          n.toString(16).padStart(2, "0"),
+        ).join("");
+        return { version, module: await WebAssembly.compile(bytes) };
+      }
       result = await response.json();
     } catch {
       throw new Error(

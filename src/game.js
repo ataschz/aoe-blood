@@ -120,7 +120,14 @@ export class Game {
     if (!game.bases.every(Boolean)) throw new Error("Falta una comandancia");
     return game;
   }
-  constructor(module, civ = 0, map = 0, enemy = (civ + 1) % 5, skill = 0) {
+  constructor(
+    module,
+    civ = 0,
+    map = 0,
+    enemy = (civ + 1) % 5,
+    skill = 0,
+    { me = 0, foe = -1 } = {},
+  ) {
     const engine = new WebAssembly.Instance(module).exports;
     const bytes = (WORLD + AUX) * 8 + GRID * 2;
     const ptr = engine.memory.grow(Math.ceil(bytes / 65536)) * 65536,
@@ -136,10 +143,35 @@ export class Game {
     this.advance = (dt) => engine.advance(ptr, WORLD, aux, AUX, grid, GRID, dt);
     this.march = (count, target, x, z) =>
       engine.order(ptr, WORLD, aux, AUX, count, target, x, z);
+    this.issue = (team, [op, ids = [], target = 0, k = 0, x = 0, z = 0]) => {
+      this.aux.set(ids.slice(0, 248), IDS);
+      const count = Math.min(ids.length, 248);
+      return engine.issue(
+        ptr,
+        WORLD,
+        aux,
+        AUX,
+        team,
+        op,
+        count,
+        target,
+        k,
+        x,
+        z,
+      );
+    };
     this.map = map;
     this.civs = [civ, enemy];
     this.events = [];
-    engine.start(ptr, WORLD, civ, map, enemy, skill);
+    // foe is the talent of a second person. Without one, Blood plays that side.
+    engine.start(ptr, WORLD, civ, map, enemy, skill, foe);
+    this.me = me;
+    this.head = 4 + 12 * me;
+    // Colours on screen. Two leaders of the same faction must not look alike.
+    this.skins = [civ, enemy];
+    if (civ === enemy) this.skins[1 - me] += 5;
+    this.leaders = [];
+    this.link = null;
     this.bases = this.findBases();
   }
   get aiTime() {
@@ -151,6 +183,23 @@ export class Game {
   get round() {
     return this.w[31];
   }
+  // Gives your own orders. Against a person they first run on a copy, for an
+  // immediate answer, and take effect when the server returns them in a turn.
+  act(commands) {
+    if (!this.link) return commands.map((c) => this.issue(this.me, c));
+    const now = this.w.slice();
+    const results = commands.map((c) => this.issue(this.me, c));
+    this.w.set(now);
+    commands.forEach((c, n) => results[n] > 0 && this.link.order(c));
+    return results;
+  }
+  fingerprint() {
+    const { buffer, byteOffset } = this.w;
+    let h = 2166136261;
+    for (const n of new Uint32Array(buffer, byteOffset, WORLD * 2))
+      h = Math.imul(h ^ n, 16777619);
+    return h >>> 0;
+  }
   findBases() {
     return [0, 1].map((team) => this.all(team).find((i) => this.w[i] === 5));
   }
@@ -161,7 +210,7 @@ export class Game {
         a.push(i);
     return a;
   }
-  leader(team = 0) {
+  leader(team = this.me) {
     const generation = this.w[14 + 12 * team];
     return (
       (generation &&
@@ -171,7 +220,7 @@ export class Game {
       0
     );
   }
-  prices(k, team = 0) {
+  prices(k, team = this.me) {
     return resources.map((_, r) => this.cmd(3, k, r, this.civs[team]));
   }
   order(ids, j = 0, x = 0, z = 0) {

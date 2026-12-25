@@ -53,6 +53,9 @@ export const livery = [
   { css: "#d39a3a", tint: [1.0, 0.66, 0.22] },
   { css: "#4b4441", tint: [0.24, 0.21, 0.21] },
 ];
+// Second colour of each faction, for a rival who leads the same one.
+const marfil = { css: "#d8cdb2", tint: [1.0, 0.95, 0.82] };
+livery.push(livery[4], marfil, marfil, livery[4], marfil);
 // Criollo coats: alazán, zaino, oscuro, bayo, tobiano claro, colorado.
 const coats = [
   [0.78, 0.42, 0.22],
@@ -596,7 +599,7 @@ export class World {
     ]);
   }
   sync(selection, hover, dt, alpha) {
-    const { w, map, civs, previous: old } = this.game;
+    const { w, map, skins, previous: old } = this.game;
     for (const [i, o] of this.objects)
       if (!w[i] || o.id !== w[i + 19]) {
         this.objects.delete(i);
@@ -643,7 +646,7 @@ export class World {
           seed: hash(id + 7),
           smoke: 0,
         };
-        o.civ = o.team < 2 ? civs[o.team] : 0;
+        o.civ = o.team < 2 ? skins[o.team] : 0;
         o.coat = coats[Math.floor(o.seed * coats.length)];
         this.objects.set(i, o);
         if (!unit)
@@ -741,7 +744,7 @@ export class World {
   structure(o) {
     const { k } = o,
       tint = o.team < 2 ? livery[o.civ].tint : GREY;
-    const name = k === 7 && o.civ > 2 ? "cuartel_b" : SPRITE[k];
+    const name = k === 7 && o.civ % 5 > 2 ? "cuartel_b" : SPRITE[k];
     if (o.grow < 1) {
       this.sprite(
         atlas.campo.obra,
@@ -804,7 +807,7 @@ export class World {
           o.x,
           o.z,
           o.k <= 4 ? (o.k === 4 ? 0.82 : 0.56) : o.r * 1.14,
-          o.team === 1 ? rival : o.team === 2 ? neutral : bone,
+          o.team === 2 ? neutral : o.team === game.me ? bone : rival,
           o.ring === 2 ? 0.95 : 0.55,
         );
       queue.push([o.k === 9 ? o.z - 1.7 : o.z, o.k <= 4 ? 3 : 4, o]);
@@ -843,14 +846,15 @@ export class World {
         );
       else {
         this.ring(o.x, o.z, game.cmd(5, o.k) * 1.1, o.ok ? bone : rival, 0.9);
-        const name = o.k === 7 && game.civs[0] > 2 ? "cuartel_b" : SPRITE[o.k];
+        const name =
+          o.k === 7 && game.civs[game.me] > 2 ? "cuartel_b" : SPRITE[o.k];
         this.sprite(
           atlas.campo[name],
           o.x,
           0,
           o.z,
           1,
-          o.ok ? livery[game.civs[0]].tint : rival,
+          o.ok ? livery[game.skins[game.me]].tint : rival,
           0.62,
           GREY,
           1,

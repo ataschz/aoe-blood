@@ -1191,3 +1191,44 @@ kbd {
     padding: 0 2px;
   }
 }
+
+/* Playing against another person */
+.room-code {
+  display: block;
+  padding: 14px 0 14px 0.3em;
+  background: var(--hueco);
+  text-align: center;
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#dialog .waiting {
+  margin: 14px 0 0;
+}
+#join-room {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: 22px;
+}
+#join-room label {
+  flex: 1;
+  margin: 0;
+}
+#join-room input {
+  text-transform: uppercase;
+}
+#join-room input::placeholder {
+  text-transform: none;
+}
+#join-room button {
+  min-height: 41px;
+  padding: 9px 18px;
+  background: var(--alto);
+  border-radius: 3px;
+}
+#join-room button:hover {
+  background: #3a332a;
+}

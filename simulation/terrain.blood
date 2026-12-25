@@ -47,12 +47,14 @@ fn site(w: [f64], k: f64, x: f64, z: f64) -> bool {
 
 fn dice(seed: u64) -> u64 { (seed*1664525+1013904223)%4294967296 }
 
-/// Settles both sides, mirrored, and scatters neutral resources.
-fn found(mut w: [f64], civ: f64, map: f64, enemy: f64, skill: f64) {
+/// Settles both sides, mirrored, and scatters neutral resources. A person leads
+/// the second side when foe holds their talent. Otherwise the rival does.
+fn found(mut w: [f64], civ: f64, map: f64, enemy: f64, skill: f64, foe: f64) {
+    let duel = foe >= 0.0
     for slot in mut w { slot = 0.0 }
     w[0] = 32.0
     w[28] = map+1.0
-    w[29] = 5.0
+    w[29] = if duel { 1000000000000.0 } else { 5.0 }
     w[30] = 165.0
     for side in 0..2u64 {
         let team = side.to_f64()
@@ -64,9 +66,9 @@ fn found(mut w: [f64], civ: f64, map: f64, enemy: f64, skill: f64) {
         w[h+3] = 180.0
         w[h+4] = if side == 0 { civ } else { enemy }
         w[h+5] = 1.0
-        if side == 0 {
-            w[h+9] = skill
-            if skill == 1.0 { w[h+1] += 100.0 }
+        if side == 0 || duel {
+            w[h+9] = if side == 0 { skill } else { foe }
+            if w[h+9] == 1.0 { w[h+1] += 100.0 }
         }
         settle(mut w,5.0,team,s,0.0,0.0)
         settle(mut w,7.0,team,s,-7.2,-2.8)

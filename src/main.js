@@ -4,6 +4,7 @@ import "@fontsource/archivo/latin-500.css";
 import "@fontsource/archivo/latin-700.css";
 import "./style.css";
 import {
+  Copy,
   createElement,
   Users,
   ChevronDown,
@@ -36,6 +37,7 @@ import buildSrc from "../art/sound/build.wav";
 import battleSrc from "../art/sound/battle.wav";
 import { playerAccounts } from "./accounts.js";
 import { producer, intent, productionPanel } from "./orders.js";
+import { Duel } from "./duel.js";
 import { World, loadArt, needsDetail, livery } from "./world.js";
 import { tile, portrait, plan, dye } from "./icons.js";
 import {
@@ -162,20 +164,29 @@ const production = productionPanel({
 });
 const saveKey = () => "dominios-v1-" + accounts.player.user.toLowerCase();
 let mod;
-async function launch(civ, map, enemy, saved = null) {
+async function launch(civ, map, enemy, saved = null, duel = null) {
   if (!accounts.player?.caudillo || !$("#loading").hidden) return;
+  if (!duel) leaveRoom();
   $("#loading p").textContent = "Preparando el campo de batalla…";
   $("#loading").hidden = false;
   try {
-    mod = await accounts.engine();
+    if (!duel) mod = (await accounts.engine()).module;
     await new Promise((resolve) =>
       requestAnimationFrame(() => requestAnimationFrame(resolve)),
     );
     world ??= await World.create(field, needsDetail(saving));
     applyPower();
-    start(civ, map, enemy, saved);
+    if (duel) await joinField(duel);
+    else
+      start(
+        saved
+          ? Game.restore(mod, saved)
+          : new Game(mod, civ, map, enemy, accounts.player.caudillo.skill),
+        !!saved,
+      );
   } catch (err) {
     console.error(err);
+    if (duel) leaveRoom();
     $("#loading").hidden = true;
     notice(
       "No se pudo iniciar. Revisá tu conexión y que el navegador tenga WebGL 2.",
@@ -183,15 +194,17 @@ async function launch(civ, map, enemy, saved = null) {
     );
   }
 }
-function start(civ = 0, map = 0, enemy = (civ + 1) % 5, saved = null) {
-  game = saved
-    ? Game.restore(mod, saved)
-    : new Game(mod, civ, map, enemy, accounts.player.caudillo.skill);
-  game.caudillo = { ...accounts.player.caudillo };
+function start(match, saved = false) {
+  game = match;
+  const { me, link } = game,
+    civ = game.civs[me],
+    skin = game.skins[me],
+    foe = game.leaders[1 - me];
+  const leader = (game.leaders[me] ??= { ...accounts.player.caudillo });
   document.body.classList.remove("entry");
   w = game.w;
   world.load(game);
-  selected = [game.bases[0]];
+  selected = [game.bases[me]];
   hover = 0;
   dirty = "";
   timeAccumulator = 0;
@@ -199,14 +212,14 @@ function start(civ = 0, map = 0, enemy = (civ + 1) % 5, saved = null) {
   paused = false;
   $("#speed").textContent = "1×";
   $("#pause").innerHTML = icon(Pause, 17);
-  document.documentElement.style.setProperty("--divisa", livery[civ].css);
-  dye(civ);
-  dye(enemy);
-  $("#faction h2").textContent = game.caudillo.first + " " + game.caudillo.last;
-  $(".pennant").innerHTML = shield(civ, game.caudillo.emblem);
+  document.documentElement.style.setProperty("--divisa", livery[skin].css);
+  game.skins.forEach(dye);
+  for (const id of ["#pause", "#speed"]) $(id).hidden = !!link;
+  $("#faction h2").textContent = leader.first + " " + leader.last;
+  $(".pennant").innerHTML = shield(civ, leader.emblem);
   const pin = $("#leader-pin");
-  pin.innerHTML = shield(civ, game.caudillo.emblem);
-  pin.dataset.tip = game.caudillo.first + " " + game.caudillo.last + " · C";
+  pin.innerHTML = shield(civ, leader.emblem);
+  pin.dataset.tip = leader.first + " " + leader.last + " · C";
   pin.onclick = () => {
     const leader = game.leader();
     if (leader) select([leader]);
@@ -217,8 +230,8 @@ function start(civ = 0, map = 0, enemy = (civ + 1) % 5, saved = null) {
     "\n" +
     civs[civ][1] +
     "\n" +
-    skills[w[13]][0] +
-    " · Clic para cambiar de caudillo o mapa";
+    skills[w[game.head + 9]][0] +
+    (link ? "" : " · Clic para cambiar de caudillo o mapa");
   if (saved && !w[13])
     setTimeout(
       () =>
@@ -228,11 +241,18 @@ function start(civ = 0, map = 0, enemy = (civ + 1) % 5, saved = null) {
         ),
       200,
     );
-  $("#region").textContent = maps[game.map][0];
+  $("#region").textContent = foe
+    ? "Contra " + foe.first + " " + foe.last
+    : maps[game.map][0];
   close();
   cancel();
   chartBase();
   update();
+  if (me) {
+    world.x = w[game.bases[me] + 2];
+    world.z = w[game.bases[me] + 3];
+    world.focus();
+  }
   world.draw(selected, hover, 0);
   last = 0;
   $("#loading").hidden = true;
@@ -272,7 +292,9 @@ function center(i) {
   select([i]);
 }
 function idle() {
-  const list = game.all(0).filter((i) => w[i] === 1 && !w[i + 7] && !w[i + 22]);
+  const list = game
+    .all(game.me)
+    .filter((i) => w[i] === 1 && !w[i + 7] && !w[i + 22]);
   if (!list.length) {
     notice("Todos los peones están trabajando");
     return;
@@ -280,12 +302,12 @@ function idle() {
   center(list[(list.indexOf(selected[0]) + 1) % list.length]);
 }
 function army() {
-  const ids = game.all(0).filter((i) => w[i] > 1 && w[i] <= 4);
+  const ids = game.all(game.me).filter((i) => w[i] > 1 && w[i] <= 4);
   if (ids.length) select(ids);
   else notice("Entrená soldados en el cuartel");
 }
 function purchase(i, k, x, z) {
-  if (!i || !w[i] || w[i + 1] !== 0) {
+  if (!i || !w[i] || w[i + 1] !== game.me) {
     cancel();
     return;
   }
@@ -293,7 +315,7 @@ function purchase(i, k, x, z) {
     notice("Reanudá la partida para dar órdenes");
     return;
   }
-  const result = game.cmd(2, i, k, x, z);
+  const [result] = game.act([[1, [i], 0, k, x, z]]);
   if (result < 0) {
     notice(
       [
@@ -346,7 +368,7 @@ function actions(i) {
     const label = n === 14 ? "Movilizar" : names[n];
     const tip =
       (build ? "Construir " : n === 14 ? "Ordenar " : "Entrenar ") +
-      unitName(n, game.civs[0]) +
+      unitName(n, game.civs[game.me]) +
       " · " +
       game.cmd(4, n) +
       " s\n" +
@@ -356,46 +378,47 @@ function actions(i) {
       (n < 5 ? "\nMayús + clic para añadir hasta 5" : "");
     add(
       label,
-      n === 14 ? icon(ChevronsUp, 26) : tile(n, game.civs[0]),
+      n === 14 ? icon(ChevronsUp, 26) : tile(n, game.skins[game.me]),
       tip,
       (event) => {
         if (build) {
-          if (game.prices(n).some((v, j) => w[4 + j] < v)) {
+          if (game.prices(n).some((v, j) => w[game.head + j] < v)) {
             notice("Recursos insuficientes");
             return;
           }
           cancel();
           building = n;
           notice(
-            unitName(n, game.civs[0]) +
+            unitName(n, game.civs[game.me]) +
               " · Elegí dónde construir · Esc para cancelar",
             0,
           );
           play();
         } else if (event?.shiftKey && n < 5 && !paused) {
-          let count = 0;
-          while (count < 5 && game.cmd(2, i, n) > 0) count++;
+          const count = game
+            .act(Array(5).fill([1, [i], 0, n]))
+            .filter((r) => r > 0).length;
           if (!count) purchase(i, n);
           else {
             dirty = "";
             update();
             play();
             notice(
-              unitName(n, game.civs[0]) + " · " + count + " en cola",
+              unitName(n, game.civs[game.me]) + " · " + count + " en cola",
               1200,
             );
           }
         } else purchase(i, n);
       },
       (!!w[i + 12] && (n === 14 || w[i + 12] === 14 || w[i + 17] > 0)) ||
-        (n === 4 && w[9] < 2) ||
-        game.prices(n).some((v, j) => w[4 + j] < v),
+        (n === 4 && w[game.head + 5] < 2) ||
+        game.prices(n).some((v, j) => w[game.head + j] < v),
     );
   };
-  if (k && w[i + 1] === 0 && w[i + 11] <= 0) {
+  if (k && w[i + 1] === game.me && w[i + 11] <= 0) {
     if (k === 5) {
       buy(1);
-      if (w[9] === 1) buy(14);
+      if (w[game.head + 5] === 1) buy(14);
     }
     if (k === 7) {
       buy(2);
@@ -405,19 +428,19 @@ function actions(i) {
     if (k === 1) [6, 7, 8, 9].forEach(buy);
     if (k <= 4) {
       add("Detener", icon(Hand, 24), "Cancela las órdenes actuales", () => {
-        selected.forEach((j) => game.cmd(7, j));
+        game.act([[3, selected]]);
         play();
       });
       if (k !== 1)
         add("Asaltar", icon(Flag, 24), "Atacar la comandancia enemiga", () =>
-          order(game.bases[1], 0, 0),
+          order(game.bases[1 - game.me], 0, 0),
         );
     }
   }
-  if (k !== 1 || w[i + 1] !== 0) {
+  if (k !== 1 || w[i + 1] !== game.me) {
     if (k !== 7)
       add("Cuartel", icon(Castle, 24), "Seleccionar el cuartel · B", () => {
-        const j = game.all(0).find((j) => w[j] === 7);
+        const j = game.all(game.me).find((j) => w[j] === 7);
         if (j) center(j);
         else notice("Seleccioná un peón para construir un cuartel");
       });
@@ -431,7 +454,7 @@ function actions(i) {
   }
   if (list.length < 5)
     add("Base", icon(Home, 24), "Volver a la comandancia · H", () =>
-      center(game.bases[0]),
+      center(game.bases[game.me]),
     );
   return list;
 }
@@ -441,11 +464,12 @@ function update() {
   const setText = (el, v) => {
     if (el.textContent !== String(v)) el.textContent = v;
   };
+  const { me, head: h } = game;
   const stock = document.querySelectorAll("#stock b");
-  for (let r = 0; r < 4; r++) setText(stock[r], Math.floor(w[4 + r]));
-  setText(stock[4], w[10] + " / " + Math.min(60, w[11]));
+  for (let r = 0; r < 4; r++) setText(stock[r], Math.floor(w[h + r]));
+  setText(stock[4], w[h + 6] + " / " + Math.min(60, w[h + 7]));
   setText($("time"), clock(w[1]));
-  setText($("#faction small"), w[9] === 1 ? "Milicias" : "Movilización");
+  setText($("#faction small"), w[h + 5] === 1 ? "Milicias" : "Movilización");
   selected = selected.filter((i) => w[i]);
   const i = selected[0] || 0,
     k = i ? w[i] : 0,
@@ -457,9 +481,9 @@ function update() {
     w[i + 12],
     w[i + 11] > 0,
     k >= 5 && w[i + 17] > 0,
-    w[9],
+    w[h + 5],
     ...[1, 2, 3, 4, 6, 7, 8, 9, 14].map((kind) =>
-      game.prices(kind).some((v, j) => w[4 + j] < v),
+      game.prices(kind).some((v, j) => w[game.head + j] < v),
     ),
   ].join(":");
   if (state !== dirty) {
@@ -469,9 +493,9 @@ function update() {
     const civ = game.civs[team],
       isLeader = k === 4 && selected.length === 1 && i === game.leader(team),
       face =
-        isLeader && !team
-          ? portrait(game.caudillo.portrait)
-          : tile(k, team < 2 ? civ : -1);
+        isLeader && game.leaders[team]
+          ? portrait(game.leaders[team].portrait)
+          : tile(k, team < 2 ? game.skins[team] : -1);
     const title =
       selected.length > 1
         ? "Grupo · " + selected.length
@@ -487,7 +511,7 @@ function update() {
         if (!units.length) continue;
         const pick = document.createElement("button");
         pick.innerHTML =
-          tile(type, game.civs[0]) + "<b>" + units.length + "</b>";
+          tile(type, game.skins[me]) + "<b>" + units.length + "</b>";
         pick.dataset.tip = names[type] + " · Seleccionar solo este tipo";
         pick.setAttribute("aria-label", pick.dataset.tip);
         pick.onclick = () => {
@@ -499,15 +523,15 @@ function update() {
     }
     const info = $("#info");
     info.innerHTML = k
-      ? `<div class="portrait">${face}</div><div class="details"><h2>${title}</h2><small>${team === 2 ? "Recurso" : team ? "Rival · " + civs[civ][0] : civs[civ][0]}</small><div class="life"><span></span></div><div class="hp"></div></div>`
+      ? `<div class="portrait">${face}</div><div class="details"><h2>${title}</h2><small>${team === 2 ? "Recurso" : team !== me ? "Rival · " + civs[civ][0] : civs[civ][0]}</small><div class="life"><span></span></div><div class="hp"></div></div>`
       : `<div class="details idle"><h2>Tomá la comandancia rival</h2><span>Seleccioná una unidad para darle órdenes.</span></div>`;
     if (isLeader) {
-      const leader = game.caudillo;
-      const title = team ? civs[civ][3] : leader.first + " " + leader.last;
+      const leader = game.leaders[team];
+      const title = leader ? leader.first + " " + leader.last : civs[civ][3];
       $("#info h2").textContent = title;
       $("#info h2").title = title;
-      if (!team)
-        $("#info small").textContent = "Caudillo · " + skills[w[13]][0];
+      if (team === me)
+        $("#info small").textContent = "Caudillo · " + skills[w[h + 9]][0];
     }
     $("#commands").innerHTML = list
       .map(
@@ -563,9 +587,10 @@ function bars() {
     }
   }
   const pin = $("#leader-pin");
+  const leader = game.leader();
   let found = false;
   for (const [i, o] of world.objects) {
-    if (w[i] === 4 && !w[i + 1] && w[14] === w[i + 19]) {
+    if (i === leader) {
       const [x, y] = world.screen(o.x, o.y + o.h + 0.25, o.z);
       pin.style.transform = `translate(${x}px,${y - 6}px) translate(-50%,-100%)`;
       found = true;
@@ -597,7 +622,8 @@ function bars() {
     if (el.hidden) el.hidden = false;
     el.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
     el.style.width = w[i] >= 5 ? "64px" : "28px";
-    el.firstChild.style.background = w[i + 1] ? "#d2452f" : "#a9c26a";
+    el.firstChild.style.background =
+      w[i + 1] === game.me ? "#a9c26a" : "#d2452f";
     el.firstChild.style.transform =
       "scaleX(" + clamp(w[i + 11] ? o.grow : w[i + 4] / w[i + 5], 0, 1) + ")";
   }
@@ -613,7 +639,7 @@ function chart() {
       y = 160 + w[i + 3] * 5,
       k = w[i],
       t = w[i + 1],
-      own = t === 0;
+      own = t === game.me;
     if (t === 2) {
       mc.fillStyle = ["#c9762f", "#2f3d22", "#e2b13f", "#c4beb4"][k - 10];
       mc.fillRect(x - 4, y - 4, 8, 8);
@@ -623,11 +649,11 @@ function chart() {
     const r = k === 5 ? 11 : k > 4 ? 7 : 5;
     mc.fillStyle = own ? "#f3ecdb" : "#140f0d";
     mc.fillRect(x - r - 2, y - r - 2, 2 * r + 4, 2 * r + 4);
-    mc.fillStyle = livery[game.civs[t]].css;
+    mc.fillStyle = livery[game.skins[t]].css;
     mc.fillRect(x - r, y - r, 2 * r, 2 * r);
   }
   const selectedBase = selected[0];
-  if (producer(w, selectedBase) && w[selectedBase + 22]) {
+  if (producer(w, selectedBase, game.me) && w[selectedBase + 22]) {
     const j = w[selectedBase + 23];
     const x = 200 + 5 * (j ? w[j + 2] : w[selectedBase + 8]),
       y = 160 + 5 * (j ? w[j + 3] : w[selectedBase + 9]);
@@ -655,19 +681,20 @@ function order(j, x, z) {
   if (action.error) return notice(action.error);
   if (action.rally) {
     const base = selected[0];
-    if (game.cmd(6, base, j, x, z) < 0) return notice("Destino no válido");
+    if (game.act([[4, [base], j, 0, x, z]])[0] < 0)
+      return notice("Destino no válido");
     update();
     notice("Destino · " + action.label, 1450);
   } else {
-    game.order(selected, j, x, z);
+    game.act([[2, selected, j, 0, x, z]]);
     notice(action.label, 850);
   }
   world.pulse(
     j ? w[j + 2] : x,
     j ? w[j + 3] : z,
-    j && w[j + 1] === 1 ? [0.95, 0.3, 0.18] : [0.95, 0.91, 0.8],
+    j && w[j + 1] === 1 - game.me ? [0.95, 0.3, 0.18] : [0.95, 0.91, 0.8],
   );
-  play(j && w[j + 1] === 1 ? 2 : 0);
+  play(j && w[j + 1] === 1 - game.me ? 2 : 0);
 }
 function minimap(e) {
   const r = mini.getBoundingClientRect(),
@@ -676,7 +703,7 @@ function minimap(e) {
   if (e.button === 2) {
     const j = game
       .all()
-      .filter((i) => w[i + 1] === 1 || w[i] >= 5)
+      .filter((i) => w[i + 1] === 1 - game.me || w[i] >= 5)
       .map((i) => [i, Math.hypot(w[i + 2] - x, w[i + 3] - z)])
       .filter(([i, d]) => d < Math.max(1.25, w[i + 6]))
       .sort((a, b) => a[1] - b[1])[0]?.[0];
@@ -722,7 +749,7 @@ field.onpointerdown = (e) => {
   };
 };
 function inBox(x, y, a, b) {
-  return game.all(0).filter((i) => {
+  return game.all(game.me).filter((i) => {
     const o = world.objects.get(i);
     if (!o || w[i] > 4) return false;
     const [sx, sy] = world.screen(o.x, o.y + 0.6, o.z);
@@ -794,7 +821,7 @@ window.onpointerup = (e) => {
       e.shiftKey
         ? [
             ...new Set([
-              ...selected.filter((i) => w[i] < 5 && w[i + 1] === 0),
+              ...selected.filter((i) => w[i] < 5 && w[i + 1] === game.me),
               ...ids,
             ]),
           ]
@@ -809,21 +836,21 @@ window.onpointerup = (e) => {
     purchase(selected[0], building, tx, tz);
   } else if (
     touch &&
-    (producer(w, selected[0]) ||
-      selected.some((i) => w[i + 1] === 0 && w[i] <= 4)) &&
-    (!j || w[j + 1] !== 0 || w[j] >= 9 || w[j + 11])
+    (producer(w, selected[0], game.me) ||
+      selected.some((i) => w[i + 1] === game.me && w[i] <= 4)) &&
+    (!j || w[j + 1] !== game.me || w[j] >= 9 || w[j + 11])
   )
     order(j, tx, tz);
-  else if (e.shiftKey && j && w[j] < 5 && w[j + 1] === 0) {
-    const group = selected.filter((i) => w[i] < 5 && w[i + 1] === 0);
+  else if (e.shiftKey && j && w[j] < 5 && w[j + 1] === game.me) {
+    const group = selected.filter((i) => w[i] < 5 && w[i + 1] === game.me);
     select(group.includes(j) ? group.filter((i) => i !== j) : [...group, j]);
   } else select(j ? [j] : []);
 };
 field.ondblclick = (e) => {
   const j = world.hit(e.clientX, e.clientY);
-  if (j && w[j] <= 4 && w[j + 1] === 0)
+  if (j && w[j] <= 4 && w[j + 1] === game.me)
     select(
-      game.all(0).filter((i) => {
+      game.all(game.me).filter((i) => {
         const [x, y] = world.screen(w[i + 2], 0.5, w[i + 3]);
         return (
           w[i] === w[j] &&
@@ -864,7 +891,7 @@ window.onpointermove = (e) => {
       : r.bottom + 13) + "px";
 };
 function pause() {
-  if (mode) return;
+  if (mode || game.link) return;
   paused = !paused;
   $("#pause").innerHTML = icon(paused ? Play : Pause, 17);
   if (paused) notice("Partida en pausa · Espacio para continuar", 0);
@@ -874,6 +901,7 @@ function pause() {
 function close() {
   if (!game || w[2]) return;
   if (mode === "player") $("#dialog").replaceChildren();
+  if (mode === "duel" && !room?.began) leaveRoom();
   ui.inert = false;
   mode = "";
   $("#veil").hidden = true;
@@ -914,7 +942,7 @@ function snapshot() {
 const restore = (saved) => launch(saved.civ, saved.map, saved.enemy, saved);
 const accounts = playerAccounts({
   modal,
-  canSave: () => game && !w[2],
+  canSave: () => game && !w[2] && !game.link,
   icon,
   clock,
   snapshot,
@@ -924,21 +952,29 @@ const accounts = playerAccounts({
   notice,
 });
 function menu() {
-  const ended = w[2] > 0;
+  const ended = w[2] > 0,
+    won = w[2] === game.me + 1,
+    duel = !!game.link;
   let saved;
   try {
     saved = JSON.parse(localStorage.getItem(saveKey()));
   } catch {}
   modal(
-    ended ? (w[2] === 1 ? "Victoria" : "Derrota") : "Partida en pausa",
+    ended
+      ? won
+        ? "Victoria"
+        : "Derrota"
+      : duel
+        ? "Duelo en curso"
+        : "Partida en pausa",
     "options",
     `
  <p>${maps[game.map][0]} · ${clock(w[1])}</p>
- ${ended ? "<p>" + (w[2] === 1 ? "Destruiste la comandancia rival." : "Cayó tu comandancia.") + "</p>" : '<button id="resume" class="primary">' + icon(Play) + "Continuar</button>"}
+ ${ended ? "<p>" + (game.w[game.bases[won ? 1 - game.me : game.me]] === 5 ? (won ? "Tu rival abandonó o se rindió." : "Abandonaste la partida.") : won ? "Destruiste la comandancia rival." : "Cayó tu comandancia.") + "</p>" : '<button id="resume" class="primary">' + icon(Play) + "Continuar</button>"}
  ${accounts?.render() ?? ""}
- <button id="new">${icon(Flag)}Nueva escaramuza</button>
- ${ended ? "" : '<button id="save">' + icon(Save) + "Guardar en este equipo</button>"}
- ${saved ? '<button id="load">' + icon(FolderOpen) + "Cargar local · " + civs[saved.civ][0] + " · " + clock(saved.data[1]) + "</button>" : ""}
+ ${duel && !ended ? '<button id="surrender">' + icon(Flag) + "Rendirse</button>" : '<button id="new">' + icon(Flag) + "Nueva partida</button>"}
+ ${ended || duel ? "" : '<button id="save">' + icon(Save) + "Guardar en este equipo</button>"}
+ ${saved && (ended || !duel) ? '<button id="load">' + icon(FolderOpen) + "Cargar local · " + civs[saved.civ][0] + " · " + clock(saved.data[1]) + "</button>" : ""}
  <div class="scale-control">
    <label for="ui-scale">Tamaño de interfaz</label>
    <output id="ui-value" for="ui-scale"></output>
@@ -962,17 +998,18 @@ function menu() {
       }
       close();
     };
-    $("#save").onclick = () => {
-      try {
-        localStorage.setItem(saveKey(), JSON.stringify(snapshot()));
-        close();
-        notice("Partida guardada en este navegador");
-      } catch {
-        notice("Este navegador no permite guardar la partida");
-      }
-    };
+    if ($("#save"))
+      $("#save").onclick = () => {
+        try {
+          localStorage.setItem(saveKey(), JSON.stringify(snapshot()));
+          close();
+          notice("Partida guardada en este navegador");
+        } catch {
+          notice("Este navegador no permite guardar la partida");
+        }
+      };
   }
-  if (saved) $("#load").onclick = () => restore(saved);
+  if ($("#load")) $("#load").onclick = () => restore(saved);
   $("#sound").onclick = () => {
     audible = !audible;
     menu();
@@ -988,13 +1025,24 @@ function menu() {
     menu();
   };
   $("#guide").onclick = guide;
-  $("#new").onclick = () => configure();
+  if ($("#new")) $("#new").onclick = () => configure();
+  if ($("#surrender"))
+    $("#surrender").onclick = (e) => {
+      const b = e.currentTarget;
+      if (b.dataset.sure) {
+        game.act([[7]]);
+        close();
+      } else {
+        b.dataset.sure = 1;
+        b.lastChild.textContent = "Tocá de nuevo para rendirte";
+      }
+    };
 }
 function guide() {
   modal(
     "Cómo jugar",
     "help",
-    `<p>Destruí la comandancia rival y protegé la tuya. Enfrente: ${civs[game.civs[1]][0]}.</p>
+    `<p>Destruí la comandancia rival y protegé la tuya. Enfrente: ${civs[game.civs[1 - game.me]][0]}.</p>
  <p>${icon(MousePointerClick)} Clic para seleccionar, arrastrá para formar un grupo. Mayús suma unidades. Clic derecho para mover, recoger, construir o atacar.</p>
  <p>${icon(Move)} Llevá el mouse al borde del mapa o arrastrá con el botón central. La rueda acerca y el minimapa te lleva a cualquier punto. También andan WASD y las flechas.</p>
  <p>${icon(Pickaxe)} Mandá peones a una granja, frutales, monte, oro o piedra. Poné varios en una obra para acelerarla. Las casas aumentan tu límite hasta 60.</p>
@@ -1006,7 +1054,7 @@ function guide() {
   );
   $("#back").onclick = menu;
 }
-function configure(map = game?.map ?? 0, enemy = game?.civs[1]) {
+function configure(map = game?.map ?? 0, enemy = game?.civs[1 - game.me]) {
   const leader = accounts.player.caudillo;
   const edit = () =>
     editLeader({
@@ -1018,6 +1066,11 @@ function configure(map = game?.map ?? 0, enemy = game?.civs[1]) {
     });
   if (!world) loadArt(needsDetail(saving)).catch(() => {});
   if (!leader) return edit();
+  if (invite) {
+    const code = invite;
+    invite = "";
+    return openRoom({ code });
+  }
   const civ = leader.faction;
   document.documentElement.style.setProperty("--divisa", livery[civ].css);
   if (enemy === undefined || enemy === civ) enemy = civ < 2 ? 2 : 0;
@@ -1044,6 +1097,7 @@ function configure(map = game?.map ?? 0, enemy = game?.civs[1]) {
     <div class="choices maps">${maps.map(([name], i) => `<button class="${map === i ? "active" : ""}" aria-pressed="${map === i}">${plan(i)}${name}</button>`).join("")}</div>
     <p>${maps[map][1]}</p>
     <footer><label>Rival <select>${options}</select></label><button class="primary" id="start">Comenzar</button></footer>
+    <button id="duel">${icon(Swords)}Jugar contra otra persona</button>
     ${game ? "<p>Al comenzar se reemplaza la partida actual. Los cambios de facción y habilidad se aplican en partidas nuevas.</p>" : `<div class="links"><button id="profile">Mi cuenta · ${accounts.player.user}</button>${accounts.player.saved ? '<button id="continue-cloud">Cargar de la nube</button>' : ""}${local ? '<button id="local">Cargar local</button>' : ""}</div>`}`,
   );
   $("#full-name").textContent = leader.first + " " + leader.last;
@@ -1056,8 +1110,122 @@ function configure(map = game?.map ?? 0, enemy = game?.civs[1]) {
   if ($("#continue-cloud")) $("#continue-cloud").onclick = accounts.load;
   if ($("#local")) $("#local").onclick = () => restore(local);
   $("#start").onclick = () => launch(civ, map, enemy);
+  $("#duel").onclick = () => duelMenu(map);
 }
-$("#faction").onclick = () => configure();
+// Rooms live in the address, so reloading the page returns to the same match.
+let room = null,
+  invite = (new URLSearchParams(location.search).get("sala") ?? "")
+    .toUpperCase()
+    .slice(0, 5);
+function address(code) {
+  history.replaceState(
+    null,
+    "",
+    location.pathname + (code ? "?sala=" + code : ""),
+  );
+}
+function leaveRoom() {
+  if (!room) return;
+  room.leave();
+  room = null;
+  address("");
+}
+function duelMenu(map) {
+  modal(
+    "Jugar contra otra persona",
+    "duel",
+    `<p>Cada uno dirige a su propio caudillo. Se juega en ${maps[map][0]}, sin pausas.</p>
+    <button class="primary" id="create-room">Crear sala</button>
+    <form id="join-room"><label>¿Te pasaron un código?<input name="code" required minlength="5" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="5 letras o números"></label><button type="submit">Entrar</button></form>
+    <div class="links"><button id="back">Volver</button></div>`,
+  );
+  $("#create-room").onclick = () => openRoom({ map });
+  $("#join-room").onsubmit = (e) => {
+    e.preventDefault();
+    const code = new FormData(e.currentTarget).get("code");
+    openRoom({ code: code.trim().toUpperCase() });
+  };
+  $("#back").onclick = () => configure(map);
+}
+async function openRoom({ code, map = 0 }) {
+  leaveRoom();
+  modal("Jugar contra otra persona", "duel", "<p>Conectando con la sala…</p>");
+  try {
+    const engine = await accounts.engine();
+    mod = engine.module;
+    room = new Duel({
+      code,
+      map,
+      version: engine.version,
+      on: {
+        room: waitingRoom,
+        begin: (info) => launch(0, info.map, 0, null, info),
+        wait: (text) =>
+          text ? notice(text, 0) : $("#notice").classList.remove("show"),
+        fail(text) {
+          room = null;
+          address("");
+          if (game?.link && !w[2]) game = w = null;
+          document.body.classList.toggle("entry", !game);
+          configure();
+          notice(text, 6000);
+        },
+      },
+    });
+  } catch (err) {
+    configure();
+    notice(err.message, 5000);
+  }
+}
+function waitingRoom(code) {
+  address(code);
+  modal(
+    "Sala " + code,
+    "duel",
+    `<p>Pasale el enlace o el código a tu rival. La partida empieza sola cuando entre.</p>
+    <output class="room-code">${code}</output>
+    <button class="primary" id="copy-link">${icon(Copy)}Copiar enlace</button>
+    <p class="waiting" role="status">Esperando a tu rival…</p>
+    <div class="links"><button id="cancel-room">Cerrar la sala</button></div>`,
+  );
+  $("#copy-link").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(location.href);
+      $(".waiting").textContent = "Enlace copiado. Esperando a tu rival…";
+    } catch {
+      $(".waiting").textContent =
+        "Copiá el código a mano. Esperando a tu rival…";
+    }
+  };
+  $("#cancel-room").onclick = () => {
+    leaveRoom();
+    configure();
+  };
+}
+// Builds the shared match and replays whatever was already played.
+async function joinField({ map, team, players }) {
+  const link = room,
+    [a, b] = players.map((p) => p.caudillo);
+  const match = new Game(mod, a.faction, map, b.faction, a.skill, {
+    me: team,
+    foe: b.skill,
+  });
+  match.leaders = [a, b];
+  match.link = link;
+  address(link.code);
+  while (link.queue.length > 2 && !match.w[2]) {
+    $("#loading p").textContent = "Poniéndote al día con la partida…";
+    const until = performance.now() + 40;
+    while (performance.now() < until && link.advance(match));
+    match.events.length = 0;
+    await new Promise((resolve) => setTimeout(resolve));
+  }
+  if (link.over) return ($("#loading").hidden = true);
+  start(match);
+  link.ready();
+  notice("Contra " + players[1 - team].user + ". ¡Suerte!", 3500);
+}
+$("#faction").onclick = () => (game.link ? menu() : configure());
 $("#pause").onclick = pause;
 $("#menu").onclick = menu;
 $("#speed").onclick = () => {
@@ -1065,7 +1233,7 @@ $("#speed").onclick = () => {
   $("#speed").textContent = speed + "×";
   play();
 };
-$("#locate").onclick = () => center(game.bases[0]);
+$("#locate").onclick = () => center(game.bases[game.me]);
 window.onkeydown = (e) => {
   const k = e.key.toLowerCase();
   if (!game || e.repeat || accounts.busy || !$("#loading").hidden) return;
@@ -1099,14 +1267,14 @@ window.onkeydown = (e) => {
     if (id) center(id);
     else
       notice(
-        w[13]
+        w[game.head + 9]
           ? "Tu caudillo cayó en combate"
           : "Esta partida es anterior a los caudillos",
       );
   }
-  if (k === "h") center(game.bases[0]);
+  if (k === "h") center(game.bases[game.me]);
   if (k === "b") {
-    const i = game.all(0).find((i) => w[i] === 7);
+    const i = game.all(game.me).find((i) => w[i] === 7);
     if (i) center(i);
   }
   if (k === "g") army();
@@ -1134,7 +1302,7 @@ window.onresize = () => {
   world.prepare(needsDetail(saving)).catch(() => {});
 };
 document.onvisibilitychange = () => {
-  if (document.hidden && !mode && !paused) pause();
+  if (document.hidden && game && !mode && !paused) pause();
   if (!document.hidden && game) accounts.check();
 };
 let last = 0,
@@ -1144,6 +1312,8 @@ function frame(t) {
   if (last && t - last < (saving ? 31 : 14)) return;
   const dt = last ? Math.min(0.2, (t - last) / 1000) : 0;
   last = t;
+  // A match against a person goes on behind any open panel.
+  const link = game && !w[2] ? game.link : null;
   if (!mode) {
     const down = (a, b) => Number(keys.has(a) || keys.has(b));
     const dx = down("d", "arrowright") - down("a", "arrowleft") + edge[0],
@@ -1157,10 +1327,23 @@ function frame(t) {
       const [x, z] = world.point(...pointer);
       world.preview(building, x, z, game.valid(building, x, z));
     }
-    if (!paused) {
-      timeAccumulator += dt * speed;
+  }
+  if (!mode || link) {
+    if (link && link.queue.length > 30) {
+      // Back from another tab. Skip ahead without showing every step.
+      const until = performance.now() + 25;
+      while (performance.now() < until && link.queue.length > 2)
+        link.advance(game);
+      timeAccumulator = 0;
+      game.events.length = 0;
+    } else if (!paused) {
+      timeAccumulator += dt * (link ? link.rate : speed);
       while (timeAccumulator >= 0.05) {
-        game.step();
+        if (link && !link.advance(game)) {
+          timeAccumulator = 0.05;
+          break;
+        }
+        if (!link) game.step();
         timeAccumulator -= 0.05;
       }
       for (const e of game.events) {
@@ -1175,7 +1358,7 @@ function frame(t) {
       }
       game.events.length = 0;
     }
-    if (onField && !drag) {
+    if (onField && !drag && !mode) {
       hover = world.hit(...pointer);
       field.style.cursor = building
         ? "crosshair"
@@ -1190,7 +1373,7 @@ function frame(t) {
       previewIds ?? selected,
       hover,
       paused ? 0 : dt * speed,
-      timeAccumulator / 0.05,
+      Math.min(1, timeAccumulator / 0.05),
     );
     bars();
     production.track(
@@ -1207,7 +1390,14 @@ function frame(t) {
       update();
       refresh = t + 90;
     }
-    if (w[2]) menu();
+    if (w[2]) {
+      if (room) {
+        room.close();
+        room = null;
+        address("");
+      }
+      menu();
+    }
   }
 }
 if (location.protocol === "file:") {
@@ -1216,6 +1406,8 @@ if (location.protocol === "file:") {
 } else {
   await accounts.init();
   $("#loading").hidden = true;
+  if (invite)
+    notice("Te invitaron a una partida. Entrá con tu cuenta para jugarla.", 0);
   setInterval(() => {
     if (!document.hidden && game) accounts.check();
   }, 120_000);

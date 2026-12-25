@@ -88,7 +88,7 @@ export async function dye(civ) {
 }
 export function tile(name, civ = -1) {
   if (typeof name === "number")
-    name = name === 7 && civ > 2 ? "cuartel_b" : KINDS[name];
+    name = name === 7 && civ % 5 > 2 ? "cuartel_b" : KINDS[name];
   const n = NAMES.indexOf(name);
   if (civ >= 0) dye(civ);
   const image =

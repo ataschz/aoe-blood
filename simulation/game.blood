@@ -471,8 +471,8 @@ pub fn advance(mut w: [f64], mut aux: [f64], mut g: [u16], dt: f64) -> f64 {
 }
 
 @export("start")
-pub fn start(mut w: [f64], civ: f64, map: f64, enemy: f64, skill: f64) {
-    found(mut w,civ,map,enemy,skill)
+pub fn start(mut w: [f64], civ: f64, map: f64, enemy: f64, skill: f64, foe: f64) {
+    found(mut w,civ,map,enemy,skill,foe)
 }
 
 @export("order")

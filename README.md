@@ -1,6 +1,6 @@
 # Caudillos · Alpha
 
-Juego original de estrategia en tiempo real para un jugador, inspirado en las guerras civiles del Río de la Plata entre 1828 y 1831. Dirigí una de cinco facciones y destruí la comandancia rival antes de perder la tuya.
+Juego original de estrategia en tiempo real para uno o dos jugadores, inspirado en las guerras civiles del Río de la Plata entre 1828 y 1831. Dirigí una de cinco facciones y destruí la comandancia rival antes de perder la tuya.
 
 **[Jugar en ataschz.me/dominios](https://ataschz.me/dominios)** · Conservás la cuenta de Dominios. Se recomienda un navegador de escritorio con WebGL 2, WebAssembly y aceleración gráfica.
 
@@ -79,7 +79,15 @@ Los referentes, las especialidades y las ventajas se usan para diferenciar estil
 
 **Paso del Salado** tiene dos puentes. **Llanura del Litoral** deja espacio para rodear al rival. **Sierras de Córdoba** concentra el combate en dos desfiladeros. **Lagunas del Sur** ofrece oro en un corredor central.
 
-La Alpha tiene escaramuzas 1 contra 1 frente a la IA. Hay cuatro tipos de unidad, cinco tipos de edificio y un máximo de 60 habitantes por bando. El mapa es visible desde el comienzo. La física modela aceleración, separación de unidades e impactos de proyectiles. Los escombros son visuales. Los montes explotables llevan troncos apilados y los árboles sueltos son decorativos.
+La Alpha tiene partidas 1 contra 1 frente a la IA o contra otra persona. Hay cuatro tipos de unidad, cinco tipos de edificio y un máximo de 60 habitantes por bando. El mapa es visible desde el comienzo. La física modela aceleración, separación de unidades e impactos de proyectiles. Los escombros son visuales. Los montes explotables llevan troncos apilados y los árboles sueltos son decorativos.
+
+## Jugar contra otra persona
+
+En la pantalla de preparación elegí el mapa, tocá **Jugar contra otra persona** y después **Crear sala**. Pasale el enlace o el código de cinco letras a tu rival, que necesita su propia cuenta y su caudillo. La partida empieza sola cuando entra.
+
+- No hay pausa ni cambio de velocidad, y abrir el menú no detiene la partida. Los duelos no se guardan.
+- Si se corta la conexión o recargás la página, volvés a la misma partida. Cada jugador tiene 90 segundos de ausencia en total. Si se terminan, gana el otro.
+- Si los dos eligieron la misma facción, cada uno ve a su rival de otro color.
 
 ## Desarrollo
 
@@ -109,6 +117,8 @@ Cloudflare Workers sirve el juego en la cuenta personal `ataschz`. Para actualiz
   - [simulation/terrain.blood](simulation/terrain.blood): ríos, sierras y lagunas, terreno transitable, dónde se puede construir y la preparación de cada mapa.
   - [simulation/routes.blood](simulation/routes.blood): rutas con campos de distancia que comparte todo un grupo.
   - [simulation/rival.blood](simulation/rival.blood): decisiones del rival y órdenes en formación.
+  - [simulation/orders.blood](simulation/orders.blood): comprueba que cada orden sea legítima antes de aplicarla. Es la única entrada para las órdenes de una persona.
+- En un duelo, los dos navegadores ejecutan el mismo motor con las mismas órdenes en los mismos turnos de 100 ms. [src/duel.js](src/duel.js) recibe los turnos. La sala es un Durable Object de Cloudflare que [ordena, guarda y reenvía las órdenes](https://github.com/ataschz/me/blob/main/src/sala.ts), y cada cinco segundos compara las huellas de ambos motores.
 - La interfaz es JavaScript. [src/game.js](src/game.js) guarda los nombres y conecta la memoria del motor. [src/main.js](src/main.js) maneja los paneles, el guardado y las órdenes. [src/shore.js](src/shore.js) repite la forma de la orilla solo para dibujar los mapas antes de cargar el motor, y una prueba comprueba que coincida.
 - [src/orders.js](src/orders.js) presenta las colas y los destinos. [src/icons.js](src/icons.js) tiñe retratos e íconos con el color de cada facción.
 - [src/world.js](src/world.js) dibuja el campo con WebGL 2 y sin bibliotecas: un plano para el terreno y una sola llamada para todos los sprites. [src/terrain.js](src/terrain.js) genera el suelo, los caminos, el agua y la vegetación de cada mapa.
