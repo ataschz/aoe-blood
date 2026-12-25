@@ -1,0 +1,142 @@
+/// Paths. A reverse breadth-first field per destination, shared by a squad.
+/// The grid has half-unit cells, 160 by 128. Buffer g holds, in blocks of CELLS:
+/// 0 terrain, 1 terrain plus buildings, 2 search queue, 3.. one field per slot,
+/// and a last block with the next slot, the map and the goal of each slot.
+namespace dominios
+
+const CELLS: u64 = 20480
+const SLOTS: u64 = 24
+const META: u64 = 552960
+/// First slot of the building list inside the auxiliary buffer.
+const KNOWN: u64 = 9300
+
+fn axis(v: f64, limit: f64) -> u64 {
+    std.num.min(limit,std.num.max(0.0,std.f64.floor(v+0.5))).to_u64()
+}
+fn cell(x: f64, z: f64) -> u64 { axis(x*2.0+80.0,159.0)+160*axis(z*2.0+64.0,127.0) }
+fn cell_x(n: u64) -> f64 { ((n%160).to_f64()-80.0)/2.0 }
+fn cell_z(n: u64) -> f64 { ((n/160).to_f64()-64.0)/2.0 }
+/// Neighbour d of cell n, or CELLS when it falls outside the grid.
+fn beside(n: u64, d: u64) -> u64 {
+    let step: u64 = if d < 2 { 1 } else if d < 4 { 160 } else if d == 4 || d == 7 { 161 } else { 159 }
+    // Order: +1 -1 +160 -160 +161 +159 -159 -161
+    if d == 0 || d == 2 || d == 4 || d == 5 {
+        if n+step < CELLS { n+step } else { CELLS }
+    } else if n >= step { n-step } else { CELLS }
+}
+
+/// Rebuilds the grid only when the map or the set of structures changes.
+fn survey(w: [f64], mut aux: [f64], mut g: [u16]) {
+    let map = map_of(w)
+    let fresh = g[META+1].to_f64() != map+1.0
+    if fresh {
+        for n in 0..CELLS { g[n] = if land(map,cell_x(n),cell_z(n),0.22) { 0 } else { 1 } }
+        g[META+1] = (map+1.0).to_u16()
+    }
+    let count: u64 = 0
+    let i: u64 = 32
+    while i < w[0].to_u64() {
+        if w[i] >= 5.0 {
+            count += 1
+            if aux[KNOWN+count] != w[i+19] {
+                aux[KNOWN+count] = w[i+19]
+                fresh = true
+            }
+        }
+        i += 24
+    }
+    if aux[KNOWN] != count.to_f64() { fresh = true }
+    if !fresh { return }
+    aux[KNOWN] = count.to_f64()
+    for n in 0..SLOTS { g[META+2+n] = 0 }
+    for n in 0..CELLS { g[CELLS+n] = g[n] }
+    i = 32
+    while i < w[0].to_u64() {
+        if w[i] >= 5.0 {
+            let x = w[i+2]
+            let z = w[i+3]
+            for a in 0..15u64 { for b in 0..15u64 {
+                let n = cell(x+(a.to_f64()-7.0)*0.5,z+(b.to_f64()-7.0)*0.5)
+                if hypot(cell_x(n)-x,cell_z(n)-z) < w[i+6]+0.3 { g[CELLS+n] = 1 }
+            } }
+        }
+        i += 24
+    }
+}
+
+/// Start of the distance field towards a cell. 0 means unreachable, 1 the goal.
+fn field(mut g: [u16], goal: u64) -> u64 {
+    for n in 0..SLOTS {
+        if g[META+2+n].to_u64() == goal+1 { return (3+n)*CELLS }
+    }
+    let slot = g[META].to_u64()
+    g[META] = ((slot+1)%SLOTS).to_u16()
+    g[META+2+slot] = (goal+1).to_u16()
+    let f = (3+slot)*CELLS
+    for n in 0..CELLS { g[f+n] = 0 }
+    let queue = 2*CELLS
+    let head: u64 = 0
+    let tail: u64 = 1
+    g[queue] = goal.to_u16()
+    g[f+goal] = 1
+    // A goal inside a building floods outwards through it until open ground.
+    let open = g[CELLS+goal] == 0
+    let depth: u16 = 0
+    while head < tail {
+        let n = g[queue+head].to_u64()
+        head += 1
+        if !open && g[CELLS+n] == 0 {
+            open = true
+            depth = g[f+n]
+        }
+        for d in 0..8u64 {
+            let j = beside(n,d)
+            if j < CELLS && g[f+j] == 0 && (g[CELLS+j] == 0 || !open || g[f+n] < depth) {
+                g[f+j] = g[f+n]+1
+                g[queue+tail] = j.to_u16()
+                tail += 1
+            }
+        }
+    }
+    f
+}
+
+/// Sets the next waypoint of a unit, straight ahead whenever nothing is in the way.
+fn steer(mut w: [f64], mut g: [u16], i: u64) {
+    let j = w[i+7].to_u64()
+    if j == 0 && w[i+22] == 0.0 { return }
+    let x = w[i+2]
+    let z = w[i+3]
+    let tx = if j > 0 { w[j+2] } else { w[i+8] }
+    let tz = if j > 0 { w[j+3] } else { w[i+9] }
+    let clear = true
+    let steps = std.f64.ceil(hypot(x-tx,z-tz)*3.0)
+    let t: f64 = 1.0
+    while clear && t <= steps {
+        let k = cell(x+(tx-x)*t/steps,z+(tz-z)*t/steps)
+        if g[CELLS+k] != 0 && (j == 0 || hypot(cell_x(k)-tx,cell_z(k)-tz) > w[j+6]+0.45) { clear = false }
+        t += 1.0
+    }
+    if clear {
+        w[i+20] = tx
+        w[i+21] = tz
+        return
+    }
+    let here = cell(x,z)
+    let f = field(mut g,cell(tx,tz))
+    let best = here
+    let score: f64 = 1000000.0
+    for d in 0..8u64 {
+        let k = beside(here,d)
+        if k < CELLS && g[CELLS+k] == 0 && g[f+k] != 0 {
+            let value = g[f+k].to_f64()+0.22*hypot(cell_x(k)-tx,cell_z(k)-tz)+0.15*hypot(cell_x(k)-x,cell_z(k)-z)
+            if value < score {
+                score = value
+                best = k
+            }
+        }
+    }
+    if best == here && j == 0 { w[i+22] = 0.0 }
+    w[i+20] = cell_x(best)
+    w[i+21] = cell_z(best)
+}

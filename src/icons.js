@@ -2,7 +2,7 @@ import { livery } from "./world.js";
 import iconSrc from "../art/iconos.webp";
 import maskSrc from "../art/iconos-divisa.webp";
 import portraitSrc from "../art/retratos.webp";
-import { shore } from "./game.js";
+import { shore } from "./shore.js";
 import { splat, chartCanvas } from "./terrain.js";
 
 const NAMES = [

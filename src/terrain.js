@@ -1,4 +1,5 @@
-import { clamp, river, shore, bridge, random, land } from "./game.js";
+import { clamp, random } from "./game.js";
+import { river, shore, bridge, land } from "./shore.js";
 
 const samples = Float32Array.from({ length: 65536 }, random(442));
 export const mix = (a, b, t) => a + (b - a) * t;

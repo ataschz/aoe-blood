@@ -1,4 +1,4 @@
-import { names, land } from "./game.js";
+import { names } from "./game.js";
 
 export function producer(w, i) {
   return !!i && !w[i + 1] && (w[i] === 5 || w[i] === 7) && !w[i + 11];
@@ -12,12 +12,12 @@ function task(w, j) {
   return "Reparar";
 }
 export function intent(game, selected, j, x, z) {
-  const { w, map } = game;
+  const { w } = game;
   const i = selected[0],
     rally = producer(w, i);
   if (!i || w[i + 1] !== 0 || (!rally && w[i] > 4))
     return { error: "Seleccioná una unidad, la comandancia o un cuartel" };
-  if (!j && !land(map, x, z, 0.2)) return { error: "Destino inaccesible" };
+  if (!j && !game.land(x, z, 0.2)) return { error: "Destino inaccesible" };
   if (j && w[j + 1] === 0 && w[j] < 5)
     return { error: "Elegí el terreno para mover" };
   if (j && w[j + 1] !== 1) {

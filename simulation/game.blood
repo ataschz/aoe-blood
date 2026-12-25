@@ -8,7 +8,11 @@
 /// For producers 22 enables a rally, 23 is its target (0 = ground at 8/9).
 /// Keeping rally orders separate from 7 lets a citadel keep firing.
 /// Team header +9 is the talent, +10 the mounted leader generation.
-/// Slots 6000 onward hold projectiles.
+/// Slots 6000 onward hold projectiles. Header 28..31 belong to the map and rival.
+///
+/// The auxiliary buffer keeps what a frame needs but a save does not: positions
+/// before the step in 0..6000, events from 6000, a list of identifiers from IDS
+/// and the surveyed structures from KNOWN.
 namespace dominios
 
 fn sq(x: f64) -> f64 { x * x }
@@ -119,6 +123,7 @@ fn buy(mut w: [f64], i: u64, k: f64, x: f64, z: f64) -> f64 {
     if w[i+12] != 0.0 && (w[i+12] == 14.0 || k == 14.0 || w[i+17] != 0.0) { return -1.0 }
     if building {
         if w[i] != 1.0 { return -4.0 }
+        if w[28] > 0.0 && !land(map_of(w),x,z,size(k)+0.6) { return -4.0 }
         let j: u64 = 32
         while j < w[0].to_u64() {
             if w[j] >= 5.0 && sq(w[j+2]-x)+sq(w[j+3]-z) < sq(w[j+6]+size(k)+0.4) { return -4.0 }
@@ -376,6 +381,105 @@ fn tick(mut w: [f64], dt: f64) {
     census(mut w)
 }
 
+/// Gives a unit its orders. Without a target, go decides between march and halt.
+fn send(mut w: [f64], i: u64, target: u64, x: f64, z: f64, go: bool) {
+    w[i+7] = target.to_f64()
+    w[i+23] = if w[i] > 1.0 { target.to_f64() } else { 0.0 }
+    w[i+8] = x
+    w[i+9] = z
+    w[i+22] = if go && target == 0 { 1.0 } else { 0.0 }
+}
+/// Sets where a producer sends its recruits.
+fn rally(mut w: [f64], i: u64, target: u64, x: f64, z: f64, go: bool) -> f64 {
+    if target != 0 {
+        if target >= w[0].to_u64() || w[target] == 0.0 { return -1.0 }
+        if w[target+1] == w[i+1] && w[target] < 5.0 { return -1.0 }
+        if w[i] == 7.0 && (w[target+1] == 2.0 || w[target+1] == w[i+1]) { return -1.0 }
+    }
+    w[i+22] = if go { 1.0 } else { 0.0 }
+    w[i+23] = target.to_f64()
+    w[i+8] = x
+    w[i+9] = z
+    1.0
+}
+
+const EVENTS: u64 = 6000
+/// Events: 1 raid, 2 shot, 3 death, 4 blow. Then x z kind, target x z, flight, ids.
+fn report(mut aux: [f64], what: f64, x: f64, z: f64, k: f64) -> u64 {
+    let n = aux[EVENTS].to_u64()
+    if n >= 300 { return EVENTS+2991 }
+    aux[EVENTS] += 1.0
+    let e = EVENTS+1+n*10
+    aux[e] = what
+    aux[e+1] = x
+    aux[e+2] = z
+    aux[e+3] = k
+    e
+}
+
+/// One full step of the match: rival, paths, simulation and what there is to show.
+@export("advance")
+pub fn advance(mut w: [f64], mut aux: [f64], mut g: [u16], dt: f64) -> f64 {
+    aux[EVENTS] = 0.0
+    if w[2] != 0.0 { return w[2] }
+    if w[1] >= w[29] {
+        w[29] = w[1]+6.0
+        if command_rival(mut w,mut aux) { report(mut aux,1.0,0.0,0.0,0.0) }
+    }
+    survey(w,mut aux,mut g)
+    for n in 0..6000u64 { aux[n] = w[n] }
+    let i: u64 = 32
+    while i < w[0].to_u64() {
+        if mobile(w,i) { steer(mut w,mut g,i) }
+        i += 24
+    }
+    tick(mut w,dt)
+    let p: u64 = 6000
+    while p+8 <= w.len() {
+        if w[p] > 0.0 && w[p+7] == w[1] {
+            i = w[p+6].to_u64()
+            let e = report(mut aux,2.0,w[i+2],w[i+3],w[i])
+            aux[e+4] = w[p+3]
+            aux[e+5] = w[p+4]
+            aux[e+6] = w[p]
+        }
+        p += 8
+    }
+    i = 32
+    while i < aux[0].to_u64() {
+        let k = aux[i]
+        if k > 0.0 {
+            let x = aux[i+2]
+            let z = aux[i+3]
+            if w[i] == 0.0 { report(mut aux,3.0,x,z,k) }
+            else if w[i+18] == 3.0 && k != 3.0 && k != 5.0 && k != 8.0 {
+                let j = w[i+7].to_u64()
+                let e = report(mut aux,4.0,x,z,k)
+                aux[e+4] = w[j+2]
+                aux[e+5] = w[j+3]
+                aux[e+7] = i.to_f64()
+                aux[e+8] = j.to_f64()
+            }
+            if k <= 4.0 && !land(map_of(w),w[i+2],w[i+3],0.03) {
+                w[i+2] = x
+                w[i+3] = z
+            }
+        }
+        i += 24
+    }
+    w[2]
+}
+
+@export("start")
+pub fn start(mut w: [f64], civ: f64, map: f64, enemy: f64, skill: f64) {
+    found(mut w,civ,map,enemy,skill)
+}
+
+@export("order")
+pub fn order(mut w: [f64], aux: [f64], count: u32, target: u32, x: f64, z: f64) {
+    march(mut w,aux,count.to_u64(),target.to_u64(),x,z)
+}
+
 @export("command")
 pub fn command(mut w: [f64], op: u32, a: f64, b: f64, c: f64, d: f64) -> f64 {
     if op == 0 { return spawn(mut w,a,b,c,d).to_f64() }
@@ -384,30 +488,17 @@ pub fn command(mut w: [f64], op: u32, a: f64, b: f64, c: f64, d: f64) -> f64 {
     if op == 3 { return price(a,b.to_u64(),c) }
     if op == 4 { return duration(a) }
     if op == 5 { return size(a) }
+    if op == 9 { return if site(w,a,b,c) { 1.0 } else { 0.0 } }
+    if op == 10 { return if land(map_of(w),a,b,c) { 1.0 } else { 0.0 } }
+    if op == 11 { return shore(a,b,c) }
     let i = a.to_u64()
     if op == 8 { return cancel_training(mut w,i,b.to_u64()) }
-    if w[i] == 5.0 || w[i] == 7.0 {
-        let target = b.to_u64()
-        if target != 0 {
-            if target >= w[0].to_u64() || w[target] == 0.0 { return -1.0 }
-            if w[target+1] == w[i+1] && w[target] < 5.0 { return -1.0 }
-            if w[i] == 7.0 && (w[target+1] == 2.0 || w[target+1] == w[i+1]) { return -1.0 }
-        }
-        w[i+22] = if op == 6 { 1.0 } else { 0.0 }
-        w[i+23] = b
-        w[i+8] = c
-        w[i+9] = d
-        return 1.0
-    }
-    w[i+7] = b
-    w[i+23] = if w[i] > 1.0 { b } else { 0.0 }
-    w[i+8] = c
-    w[i+9] = d
-    w[i+22] = if b == 0.0 && op == 6 { 1.0 } else { 0.0 }
+    if w[i] == 5.0 || w[i] == 7.0 { return rally(mut w,i,b.to_u64(),c,d,op == 6) }
+    send(mut w,i,b.to_u64(),c,d,op == 6)
     1.0
 }
 
-test "Gothic infantry costs less food and Persian cavalry needs the second age" {
+test "Montoneros cost less food and cavalry needs the mobilization" {
     assert price(2.0,0,4.0) < price(2.0,0,0.0)
     let w = Vec.filled<f64>(128,0.0)
     w[0] = 32.0

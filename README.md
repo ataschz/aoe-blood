@@ -104,8 +104,12 @@ npm run package
 
 Cloudflare Workers sirve el juego en la cuenta personal `ataschz`. Para actualizarlo en [ataschz/me](https://github.com/ataschz/me), copiá `Dominios.html` a `public/dominios.html` y `src/engine.wasm` a `src/dominios.wasm`. Ese repositorio contiene la [API de cuentas](https://github.com/ataschz/me/blob/main/src/dominios.ts) con Better Auth y las migraciones de D1. Al publicar en `main`, el flujo comprueba la cuenta y el subdominio de Workers antes de aplicar migraciones o desplegar.
 
-- [simulation/game.blood](simulation/game.blood) implementa la economía, construcción, producción, movimiento, colisiones y combate. La función exportada opera sobre un búfer compartido con el navegador a 20 pasos por segundo.
-- [src/game.js](src/game.js) prepara el mapa, calcula rutas y dirige al rival. [src/main.js](src/main.js) conecta la interfaz, el guardado y las órdenes.
+- Todas las reglas están en Blood y corren en WebAssembly a 20 pasos por segundo, sobre memoria compartida con el navegador:
+  - [simulation/game.blood](simulation/game.blood): economía, construcción, producción, movimiento, colisiones, combate y el paso completo de la partida.
+  - [simulation/terrain.blood](simulation/terrain.blood): ríos, sierras y lagunas, terreno transitable, dónde se puede construir y la preparación de cada mapa.
+  - [simulation/routes.blood](simulation/routes.blood): rutas con campos de distancia que comparte todo un grupo.
+  - [simulation/rival.blood](simulation/rival.blood): decisiones del rival y órdenes en formación.
+- La interfaz es JavaScript. [src/game.js](src/game.js) guarda los nombres y conecta la memoria del motor. [src/main.js](src/main.js) maneja los paneles, el guardado y las órdenes. [src/shore.js](src/shore.js) repite la forma de la orilla solo para dibujar los mapas antes de cargar el motor, y una prueba comprueba que coincida.
 - [src/orders.js](src/orders.js) presenta las colas y los destinos. [src/icons.js](src/icons.js) tiñe retratos e íconos con el color de cada facción.
 - [src/world.js](src/world.js) dibuja el campo con WebGL 2 y sin bibliotecas: un plano para el terreno y una sola llamada para todos los sprites. [src/terrain.js](src/terrain.js) genera el suelo, los caminos, el agua y la vegetación de cada mapa.
 - [art/blender](art/blender) contiene los modelos y las escenas de Blender 4.5 con los que se renderizaron tropas, edificios, íconos y portada. [tools/atlas.mjs](tools/atlas.mjs), [tools/iconos.mjs](tools/iconos.mjs) y [tools/suelo.mjs](tools/suelo.mjs) los empaquetan. Las texturas y plantas de base son de Poly Haven (CC0).

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { Game, maps, land, civs, unitName } from "../src/game.js";
+import { Game, maps, civs, unitName } from "../src/game.js";
 
 const engine = new WebAssembly.Module(
   readFileSync(new URL("../src/engine.wasm", import.meta.url)),
@@ -18,7 +18,7 @@ test("Cada facción tiene sus especialidades y puede desplegar ambos caudillos e
         const id = g.leader(team);
         assert.equal(w[id], 4);
         assert.equal(w[id + 1], team);
-        assert(land(map, w[id + 2], w[id + 3], w[id + 6]));
+        assert(g.land(w[id + 2], w[id + 3], w[id + 6]));
       }
     }
   }

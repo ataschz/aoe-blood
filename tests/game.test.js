@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { Game, maps, land, civs } from "../src/game.js";
+import { Game, maps, civs } from "../src/game.js";
 
 const engine = new WebAssembly.Module(
   readFileSync(new URL("../src/engine.wasm", import.meta.url)),
@@ -74,7 +74,7 @@ for (const [m, [name]] of maps.entries()) {
   test(name + " · Inicio en tierra firme y derrota por inactividad", () => {
     const g = new Game(engine, 0, m, 1, (m % 3) + 1),
       w = g.w;
-    for (const i of g.all()) assert(land(m, w[i + 2], w[i + 3], w[i + 6]));
+    for (const i of g.all()) assert(g.land(w[i + 2], w[i + 3], w[i + 6]));
     advance(g, 400);
     assert.equal(w[2], 2);
   });
