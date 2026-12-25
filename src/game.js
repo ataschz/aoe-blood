@@ -75,8 +75,8 @@ export const names = [
   "Mangrullo",
   "Granja",
   "Frutales",
-  "Bosque",
-  "Mina de oro",
+  "Monte",
+  "Veta de oro",
   "Cantera",
   "Movilización",
 ];
@@ -87,7 +87,6 @@ export function unitName(kind, faction) {
   return names[kind];
 }
 export const resources = ["Alimento", "Madera", "Oro", "Piedra"];
-export const icons = [0, 28, 29, 30, 31, 32, 33, 34, 35, 11, 12, 13, 14, 15];
 export const clamp = (n, a, b) => Math.max(a, Math.min(n, b));
 export function random(seed) {
   return () => {

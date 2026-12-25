@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Game, maps, land, civs, unitName } from "../src/game.js";
-import { model } from "../src/models.js";
 
 const engine = new WebAssembly.Module(
   readFileSync(new URL("../src/engine.wasm", import.meta.url)),
@@ -21,12 +20,6 @@ test("Cada facción tiene sus especialidades y puede desplegar ambos caudillos e
         assert.equal(w[id + 1], team);
         assert(land(map, w[id + 2], w[id + 3], w[id + 6]));
       }
-    }
-    for (let k = 1; k <= 9; k++) {
-      const actor = model(k, faction, 0, 0, 123);
-      for (const attr of ["position", "color", "normal"])
-        assert(actor.geometry.attributes[attr].array.every(Number.isFinite));
-      actor.geometry.dispose();
     }
   }
 });
@@ -52,4 +45,39 @@ test("Al cargar se identifican las dos comandancias con y sin líderes montados"
     }
     assert.deepEqual(after.w, before.w);
   }
+});
+
+test("El atlas tiene cada pose, dirección y construcción dentro de sus hojas", () => {
+  const { ppu, size, tropa, campo } = JSON.parse(
+    readFileSync(new URL("../art/atlas.json", import.meta.url)),
+  );
+  const check = ([layer, x, y, w, h]) => {
+    assert(ppu[layer] > 30);
+    assert(x >= 0 && y >= 0 && w > 0 && h > 0);
+    assert(x + w <= size[0] && y + h <= size[1]);
+  };
+  for (const unit of ["peon", "lancero", "fusilero", "jinete"]) {
+    assert.equal(tropa[unit].length, 18);
+    for (const frame of tropa[unit]) {
+      assert.equal(frame.length, 16);
+      frame.forEach(check);
+    }
+  }
+  for (const name of [
+    "comandancia",
+    "casa",
+    "cuartel",
+    "cuartel_b",
+    "mangrullo",
+    "granja",
+    "frutales",
+    "monte",
+    "veta",
+    "cantera",
+    "obra",
+    "ruina",
+    "puente",
+  ])
+    check(campo[name]);
+  Object.values(campo).forEach(check);
 });

@@ -1,4 +1,5 @@
 import { civs, skills } from "./game.js";
+import { livery } from "./world.js";
 
 const $ = (selector) => document.querySelector(selector);
 const motifs = ["Sol", "Estrella", "Cóndor", "Lanzas"];
@@ -19,13 +20,12 @@ const symbols = [
     .join(""),
 ];
 export function shield(faction, emblem) {
-  const color = ["#184770", "#236273", "#8e2c29", "#a44128", "#772538"][
-    faction
-  ];
-  return `<svg class="shield" viewBox="0 0 64 72" aria-hidden="true" fill="#ffdb8d"><path d="M3 5Q32 -2 61 5V34Q61 56 32 70Q3 56 3 34Z" fill="${color}" stroke="#e8bd70" stroke-width="3"/><path d="M8 10Q32 4 56 10V34Q56 52 32 64Q8 52 8 34Z" fill="none" stroke="#fff1bc" opacity=".55"/><g transform="translate(32 32)">${symbols[emblem]}</g></svg>`;
+  const field = livery[faction].css,
+    ink = faction === 0 || faction === 3 ? "#1d1a17" : "#efe7d6";
+  return `<svg class="shield" viewBox="0 0 64 72" aria-hidden="true"><path d="M4 3H60V36Q60 56 32 70Q4 56 4 36Z" fill="${field}" stroke="#14110f" stroke-width="3"/><g fill="${ink}" transform="translate(32 33) scale(1.05)">${symbols[emblem]}</g></svg>`;
 }
 
-export function editLeader({ accounts, modal, tile, done }) {
+export function editLeader({ accounts, modal, tile, portrait, done }) {
   const existing = accounts.player.caudillo;
   const draft = existing
     ? { ...existing }
@@ -45,15 +45,15 @@ export function editLeader({ accounts, modal, tile, done }) {
       "Elegí tu facción",
       "roster",
       `
-      <small>Río de la Plata · 1828 – 1831</small>
       <div class="roster-grid">
         <div class="bands">${choices.map((i, n) => `<button data-band="${i}">${shield(i, [1, 0, 0, 2, 3][i])}<span>${civs[i][0]}<em>${civs[i][2]} · ${n < 3 ? "Federal" : "Unitaria"}</em></span></button>`).join("")}</div>
         <section id="allegiance" aria-live="polite"></section>
       </div>
-      <footer><button id="leave-editor">${existing ? "Cancelar" : "Mi cuenta"}</button><button class="primary" id="to-leader">Continuar →</button></footer>`,
+      <footer><button id="leave-editor">${existing ? "Cancelar" : "Mi cuenta"}</button><button class="primary" id="to-leader">Continuar</button></footer>`,
     );
     function pick(i) {
       draft.faction = i;
+      document.documentElement.style.setProperty("--divisa", livery[i].css);
       const [name, bonus, , leader, , unit, , building] = civs[i];
       document
         .querySelectorAll("[data-band]")
@@ -61,7 +61,7 @@ export function editLeader({ accounts, modal, tile, done }) {
           b.setAttribute("aria-pressed", Number(b.dataset.band) === i),
         );
       $("#allegiance").innerHTML =
-        `<small>Referente histórico</small><h2>${leader}</h2><p>${name}</p><div class="specialties">${tile(27 + civs[i][4])}<div><small>Unidad</small>${unit}</div>${tile(civs[i][6] === 9 ? 11 : 34)}<div><small>Edificio</small>${building}</div></div><p>${bonus}</p>`;
+        `<h2>${leader}</h2><p>${name}, ${civs[i][2]}. ${bonus}</p><div class="specialties"><figure>${tile(civs[i][4], i)}<figcaption>${unit}</figcaption></figure><figure>${tile(civs[i][6], i)}<figcaption>${building}</figcaption></figure></div>`;
     }
     pick(draft.faction);
     document
@@ -75,12 +75,12 @@ export function editLeader({ accounts, modal, tile, done }) {
       existing ? "Editá tu caudillo" : "Creá tu caudillo",
       "roster",
       `
-    <button id="back-bands" type="button">← ${civs[draft.faction][0]} · Cambiar facción</button>
+    <button id="back-bands" type="button">${civs[draft.faction][0]}. Cambiar facción</button>
     <form id="leader-form">
       <div class="roster-grid">
         <section>
           <div class="likeness"></div>
-          <div class="faces">${Array.from({ length: 8 }, (_, n) => `<button type="button" aria-label="Retrato ${n + 1}" data-portrait="${n}">${tile(20 + n)}</button>`).join("")}</div>
+          <div class="faces">${Array.from({ length: 8 }, (_, n) => `<button type="button" aria-label="Retrato ${n + 1}" data-portrait="${n}">${portrait(n)}</button>`).join("")}</div>
         </section>
         <section>
           <div class="personal">${["Nombre", "Apellido"].map((label, i) => `<label>${label}<input required maxlength="28" autocomplete="off" name="${i ? "last" : "first"}" placeholder="${i ? "Sosa" : "Cruz"}"></label>`).join("")}</div>
@@ -109,7 +109,7 @@ export function editLeader({ accounts, modal, tile, done }) {
     $("#talent").textContent = skills[draft.skill][1];
     function preview() {
       $(".likeness").innerHTML =
-        tile(20 + draft.portrait) + shield(draft.faction, draft.emblem);
+        portrait(draft.portrait) + shield(draft.faction, draft.emblem);
       for (const field of ["portrait", "emblem"]) {
         form.querySelectorAll("[data-" + field + "]").forEach((b) => {
           const choice = Number(b.dataset[field]);

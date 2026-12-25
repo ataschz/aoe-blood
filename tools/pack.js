@@ -24,4 +24,6 @@ html = html.replace(
     "</template></body>",
 );
 await writeFile("dist/index.html", html);
-console.log("Dominios · " + (Buffer.byteLength(html) / 1e6).toFixed(2) + " MB");
+console.log(
+  "Caudillos · " + (Buffer.byteLength(html) / 1e6).toFixed(2) + " MB",
+);

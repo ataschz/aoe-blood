@@ -23,8 +23,7 @@ export function playerAccounts({
 }) {
   const badge = document.createElement("button");
   badge.id = "account";
-  badge.className = "panel";
-  badge.innerHTML = icon(CircleUserRound, 23) + "<span></span>";
+  badge.innerHTML = icon(CircleUserRound, 19) + "<span></span>";
   $("#controls").insertBefore(badge, $("#menu"));
 
   let player = null,
@@ -61,7 +60,7 @@ export function playerAccounts({
       result = await response.json();
     } catch {
       throw new Error(
-        "No se pudo conectar. Comprueba tu conexión y vuelve a intentarlo.",
+        "No se pudo conectar. Revisá tu conexión y volvé a intentarlo.",
       );
     }
     if (response.status === 401) {
@@ -115,7 +114,7 @@ export function playerAccounts({
     show(
       title,
       `
-      <p>${remove ? "Se eliminarán tu cuenta, tu caudillo y tu partida en la nube. Esta acción es permanente." : recover ? "Introduce el código que guardaste al crear tu cuenta. Se cerrarán las sesiones anteriores." : "Necesitas una cuenta para jugar. Guarda tu partida y continúa en otro dispositivo."}</p>
+      <p>${remove ? "Se eliminarán tu cuenta, tu caudillo y tu partida en la nube. Esta acción es permanente." : recover ? "Ingresá el código que guardaste al crear tu cuenta. Se cerrarán las sesiones anteriores." : "Entrá con tu cuenta para dirigir a tu caudillo. La partida se puede seguir en otro equipo."}</p>
       <form id="player-form">
        ${remove ? "" : '<label>Nombre de jugador<input name="name" autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" autocapitalize="off" spellcheck="false" placeholder="3–20 letras sin tildes, números o _"></label>'}
        ${recover ? '<label>Código de recuperación<input name="code" autocomplete="off" required maxlength="45" spellcheck="false" autocapitalize="off"></label>' : ""}
@@ -155,12 +154,12 @@ export function playerAccounts({
   }
   function backup(code) {
     show(
-      "Guarda tu código",
+      "Guardá tu código",
       `
-      <p>Tu cuenta está lista. Guarda este código en un gestor de contraseñas. Solo se muestra una vez y lo necesitarás si olvidas tu contraseña.</p>
+      <p>Tu cuenta está lista. Guardá este código en un gestor de contraseñas. Se muestra una sola vez y lo vas a necesitar si te olvidás la contraseña.</p>
       <code id="recovery-key"></code>
       <button id="copy-code">${icon(Copy, 18)}Copiar código</button>
-      <button class="primary" id="done">Ya lo he guardado</button>`,
+      <button class="primary" id="done">Ya lo guardé</button>`,
     );
     $("#recovery-key").textContent = code;
     $("#copy-code").onclick = async () => {
@@ -168,7 +167,7 @@ export function playerAccounts({
         await navigator.clipboard.writeText(code);
         message("Código copiado");
       } catch {
-        message("Selecciona y copia el código manualmente.");
+        message("Seleccioná el código y copialo a mano.");
       }
     };
     $("#done").onclick = lobby;
@@ -194,7 +193,7 @@ export function playerAccounts({
     if (player.saved)
       confirm(
         "Reemplazar partida",
-        "Tu partida actual sustituirá a la que guardaste en la nube.",
+        "Tu partida actual va a reemplazar a la que guardaste en la nube.",
         "Reemplazar",
         send,
       );
@@ -203,7 +202,7 @@ export function playerAccounts({
   function load() {
     confirm(
       "Cargar partida",
-      "Se cargará tu última partida de la nube. Si estás jugando, perderás los cambios sin guardar.",
+      "Se cargará tu última partida de la nube. Si estás jugando, vas a perder los cambios sin guardar.",
       "Cargar",
       async () => {
         const result = await request("load", { name: player.user });
@@ -245,7 +244,7 @@ export function playerAccounts({
     $("#logout").onclick = () =>
       confirm(
         "Cerrar sesión",
-        "Tendrás que volver a iniciar sesión. Los cambios sin guardar se perderán.",
+        "Vas a tener que iniciar sesión de nuevo. Los cambios sin guardar se perderán.",
         "Cerrar sesión",
         async () => {
           await request("logout", { name: player.user });

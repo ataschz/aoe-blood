@@ -1,7 +1,7 @@
 import { editLeader, shield } from "./caudillo.js";
-import "@fontsource/cinzel/latin-600.css";
-import "@fontsource/cinzel/latin-700.css";
-import "@fontsource/alegreya-sans/latin-500.css";
+import "@fontsource/unna/latin-700.css";
+import "@fontsource/archivo/latin-500.css";
+import "@fontsource/archivo/latin-700.css";
 import "./style.css";
 import {
   createElement,
@@ -27,8 +27,8 @@ import {
   X,
   ChevronsUp,
   MousePointerClick,
-  MapPin,
   Move,
+  Gauge,
 } from "lucide";
 
 import clickSrc from "../art/sound/select.wav";
@@ -36,7 +36,8 @@ import buildSrc from "../art/sound/build.wav";
 import battleSrc from "../art/sound/battle.wav";
 import { playerAccounts } from "./accounts.js";
 import { producer, intent, productionPanel } from "./orders.js";
-import { World } from "./world.js";
+import { World, loadArt, needsDetail, livery } from "./world.js";
+import { tile, portrait, plan, dye } from "./icons.js";
 import {
   Game,
   clamp,
@@ -46,33 +47,12 @@ import {
   maps,
   names,
   resources,
-  icons,
-  shore,
-  land,
-  river,
 } from "./game.js";
 
 const $ = (q) => document.querySelector(q);
 const icon = (name, size = 22) =>
   createElement(name, { width: size, height: size, "stroke-width": 1.7 })
     .outerHTML;
-const tile = (n) => {
-  const map = n >= 16 && n < 20,
-    actor = n >= 20;
-  const index = actor ? n - 20 : map ? n - 16 : n;
-  const side = map ? 2 : 4;
-  return `<i class="tile ${map ? "extra" : actor ? "actor" : ""}" style="background-position:${(100 * (index % side)) / (side - 1)}% ${(100 * Math.floor(index / side)) / (side - 1)}%"></i>`;
-};
-const crest =
-  '<svg class="crest" viewBox="0 0 64 64" fill="none" stroke="currentColor"><g transform="translate(32 32)">' +
-  Array.from(
-    { length: 12 },
-    (_, i) =>
-      '<path transform="rotate(' +
-      i * 30 +
-      ')" d="M0 -29L4 -16 0 -12 -4 -16Z" fill="currentColor" stroke-width=".8"/>',
-  ).join("") +
-  '<circle r="11" stroke-width="1.5"/><circle r="7" fill="currentColor"/></g></svg>';
 const clock = (t) =>
   [Math.floor(t / 60), Math.floor(t % 60)]
     .map((n) => String(n).padStart(2, "0"))
@@ -91,22 +71,27 @@ function play(i = 0) {
   lastSound = performance.now();
 }
 $("#hud").innerHTML = `
- <div id="shade"></div><button hidden id="leader-pin" aria-label="Seleccionar caudillo"></button>
- <svg id="route" width="100%" height="100%"><line stroke="#ffe590" stroke-width="2" stroke-dasharray="6 6"/></svg>
- <div id="marker">${icon(Flag, 30)}</div>
- <div id="interface"><div id="alpha">Alpha</div>
- <button id="faction" class="panel" data-tip="Caudillo y mapa"><span class="pennant">${crest}</span><div><h2></h2><small></small></div>${icon(ChevronDown, 16)}</button>
- <div id="stock" class="panel">${[...resources, "Población"].map((name, i) => '<div data-tip="' + name + '">' + (i === 4 ? icon(Users, 26) : tile(12 + i)) + "<b></b></div>").join("")}</div>
- <div id="controls"><div class="panel"><button id="pause" data-tip="Pausa · Espacio">${icon(Pause, 19)}</button><time>00:00</time><button id="speed" data-tip="Velocidad de juego">1×</button></div><button id="menu" class="panel" data-tip="Menú · Esc">${icon(Menu, 25)}</button></div>
- <div id="info" class="panel"></div>
- <div id="squad" class="panel" hidden></div>
- <div id="production" class="panel" hidden></div><div id="hint"></div>
- <div id="commands" class="panel"></div>
- <div id="chart" class="panel"><div id="region"></div><canvas id="mini" width="400" height="320"></canvas><button id="locate" data-tip="Ir a tu comandancia · H">${icon(LocateFixed, 18)}</button></div>
+ <button hidden id="leader-pin" aria-label="Seleccionar caudillo"></button>
+ <svg id="route" width="100%" height="100%"><line stroke="#ece4d2" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round"/></svg>
+ <div id="marker">${icon(Flag, 26)}</div>
+ <div id="interface">
+  <header id="bar">
+   <button id="faction" data-tip="Caudillo y mapa"><span class="pennant"></span><span><h2></h2><small></small></span></button>
+   <div id="stock">${[...resources, "Población"].map((name, i) => '<div data-tip="' + name + '">' + (i === 4 ? icon(Users, 18) : tile(["alimento", "madera", "oro", "piedra"][i])) + "<b></b></div>").join("")}</div>
+   <div id="controls"><time>00:00</time><button id="pause" data-tip="Pausa · Espacio">${icon(Pause, 17)}</button><button id="speed" data-tip="Velocidad de juego">1×</button><button id="menu" data-tip="Menú · Esc">${icon(Menu, 20)}</button><span id="alpha">Alpha</span></div>
+  </header>
+  <section id="console">
+   <div id="squad" hidden></div>
+   <div id="production" hidden></div>
+   <div id="info"></div>
+   <div id="commands"></div>
+  </section>
+  <div id="hint"></div>
+  <aside id="chart"><canvas id="mini" width="400" height="320"></canvas><div id="region"></div><button id="locate" data-tip="Ir a tu comandancia · H">${icon(LocateFixed, 16)}</button></aside>
  </div>
- <div id="dragbox"></div><div id="notice"></div><div id="tooltip"></div><div id="bars"></div>
- <div id="veil" hidden><section class="panel" id="dialog"></section></div>
- <div id="loading">${crest}<h1>Caudillos · Alpha</h1><p>Comprobando sesión…</p></div>`;
+ <div id="dragbox"></div><div id="notice" role="status"></div><div id="tooltip"></div><div id="bars"></div>
+ <div id="veil" hidden><section id="dialog"></section></div>
+ <div id="loading"><h1>Caudillos</h1><p>Comprobando sesión…</p></div>`;
 let world,
   game,
   w,
@@ -132,11 +117,11 @@ const mini = $("#mini"),
   mc = mini.getContext("2d", { willReadFrequently: true });
 const tooltip = $("#tooltip");
 const ui = $("#interface");
-const scaleKey = "dominios-ui-scale";
-const defaultScale = 80;
+const scaleKey = "caudillos-escala";
+const defaultScale = 100;
 let uiScale = defaultScale;
 function applyScale(value, persist = true) {
-  uiScale = clamp(Math.round(value / 5) * 5, 70, 100);
+  uiScale = clamp(Math.round(value / 5) * 5, 70, 130);
   ui.style.zoom = uiScale / 100;
   if ($("#ui-scale")) {
     $("#ui-scale").value = uiScale;
@@ -152,13 +137,25 @@ function applyScale(value, persist = true) {
 }
 try {
   const saved = Number(localStorage.getItem(scaleKey));
-  if (saved >= 70 && saved <= 100) uiScale = saved;
+  if (saved >= 70 && saved <= 130) uiScale = saved;
 } catch {}
 applyScale(uiScale, false);
+// 60 frames per second is the ceiling. The saving mode halves it and lowers resolution.
+let saving = false;
+try {
+  saving = localStorage.getItem("caudillos-ahorro") === "1";
+} catch {}
+function applyPower() {
+  if (!world) return;
+  world.budget = saving ? 33.4 : 16.7;
+  world.maxRatio = saving ? 1 : Math.min(devicePixelRatio || 1, 1.5);
+  world.ratio = Math.min(world.ratio, world.maxRatio);
+  world.prepare(needsDetail(saving)).catch(() => {});
+}
 const production = productionPanel({
   tile,
-  flag: icon(Flag, 16),
-  close: icon(X, 16),
+  flag: icon(Flag, 14),
+  close: icon(X, 14),
   notice,
   update,
   paused: () => paused,
@@ -174,13 +171,14 @@ async function launch(civ, map, enemy, saved = null) {
     await new Promise((resolve) =>
       requestAnimationFrame(() => requestAnimationFrame(resolve)),
     );
-    world ??= new World(field);
+    world ??= await World.create(field, needsDetail(saving));
+    applyPower();
     start(civ, map, enemy, saved);
   } catch (err) {
     console.error(err);
     $("#loading").hidden = true;
     notice(
-      "No se pudo iniciar. Comprueba tu conexión y que WebGL 2 esté disponible.",
+      "No se pudo iniciar. Revisá tu conexión y que el navegador tenga WebGL 2.",
       5500,
     );
   }
@@ -200,8 +198,11 @@ function start(civ = 0, map = 0, enemy = (civ + 1) % 5, saved = null) {
   speed = 1;
   paused = false;
   $("#speed").textContent = "1×";
-  $("#pause").innerHTML = icon(Pause, 19);
-  $("#faction h2").textContent = civs[civ][0];
+  $("#pause").innerHTML = icon(Pause, 17);
+  document.documentElement.style.setProperty("--divisa", livery[civ].css);
+  dye(civ);
+  dye(enemy);
+  $("#faction h2").textContent = game.caudillo.first + " " + game.caudillo.last;
   $(".pennant").innerHTML = shield(civ, game.caudillo.emblem);
   const pin = $("#leader-pin");
   pin.innerHTML = shield(civ, game.caudillo.emblem);
@@ -212,10 +213,12 @@ function start(civ = 0, map = 0, enemy = (civ + 1) % 5, saved = null) {
   };
   pin.hidden = true;
   $("#faction").dataset.tip =
+    civs[civ][0] +
+    "\n" +
     civs[civ][1] +
-    " · " +
+    "\n" +
     skills[w[13]][0] +
-    " · Caudillo [C] · Nueva escaramuza";
+    " · Clic para cambiar de caudillo o mapa";
   if (saved && !w[13])
     setTimeout(
       () =>
@@ -225,7 +228,7 @@ function start(civ = 0, map = 0, enemy = (civ + 1) % 5, saved = null) {
         ),
       200,
     );
-  $("#region").innerHTML = icon(MapPin, 14) + maps[game.map][0];
+  $("#region").textContent = maps[game.map][0];
   close();
   cancel();
   chartBase();
@@ -271,7 +274,7 @@ function center(i) {
 function idle() {
   const list = game.all(0).filter((i) => w[i] === 1 && !w[i + 7] && !w[i + 22]);
   if (!list.length) {
-    notice("Todos los peones están ocupados");
+    notice("Todos los peones están trabajando");
     return;
   }
   center(list[(list.indexOf(selected[0]) + 1) % list.length]);
@@ -279,7 +282,7 @@ function idle() {
 function army() {
   const ids = game.all(0).filter((i) => w[i] > 1 && w[i] <= 4);
   if (ids.length) select(ids);
-  else notice("Entrena soldados en el cuartel");
+  else notice("Entrená soldados en el cuartel");
 }
 function purchase(i, k, x, z) {
   if (!i || !w[i] || w[i + 1] !== 0) {
@@ -287,7 +290,7 @@ function purchase(i, k, x, z) {
     return;
   }
   if (paused) {
-    notice("Reanuda la partida para dar órdenes");
+    notice("Reanudá la partida para dar órdenes");
     return;
   }
   const result = game.cmd(2, i, k, x, z);
@@ -297,7 +300,7 @@ function purchase(i, k, x, z) {
         "",
         "Cola llena o movilización en curso",
         "Recursos insuficientes",
-        "Construye más casas o revisa el límite de 60",
+        "Construí más casas o revisá el límite de 60",
         "No se puede construir aquí",
         "Se necesita la movilización",
       ][-result],
@@ -318,7 +321,7 @@ function cost(k) {
 }
 const descriptions = [
   "",
-  "Recoge recursos, construye y repara.",
+  "Junta recursos, construye y repara.",
   "Eficaz contra la caballería.",
   "Ataca desde lejos.",
   "Caballería pesada. Requiere Movilización.",
@@ -326,7 +329,7 @@ const descriptions = [
   "Aumenta la población máxima en 8.",
   "Entrena lanceros, fusileros y jinetes.",
   "Dispara a los enemigos cercanos.",
-  "Asigna un peón para cultivar.",
+  "Asigná un peón para cultivar.",
   "Fuente de alimento.",
   "Fuente de madera.",
   "Fuente de oro.",
@@ -340,9 +343,9 @@ function actions(i) {
     list.push({ label, image, tip, run, dim });
   const buy = (n) => {
     const build = n >= 6 && n <= 9;
-    const label = n === 14 ? "Avanzar" : names[n];
+    const label = n === 14 ? "Movilizar" : names[n];
     const tip =
-      (build ? "Construir " : n === 14 ? "Avanzar a " : "Entrenar ") +
+      (build ? "Construir " : n === 14 ? "Ordenar " : "Entrenar ") +
       unitName(n, game.civs[0]) +
       " · " +
       game.cmd(4, n) +
@@ -353,7 +356,7 @@ function actions(i) {
       (n < 5 ? "\nMayús + clic para añadir hasta 5" : "");
     add(
       label,
-      n === 14 ? icon(ChevronsUp, 36) : tile(icons[n]),
+      n === 14 ? icon(ChevronsUp, 26) : tile(n, game.civs[0]),
       tip,
       (event) => {
         if (build) {
@@ -365,7 +368,7 @@ function actions(i) {
           building = n;
           notice(
             unitName(n, game.civs[0]) +
-              " · Elige un lugar para construir · Esc para cancelar",
+              " · Elegí dónde construir · Esc para cancelar",
             0,
           );
           play();
@@ -401,33 +404,33 @@ function actions(i) {
     }
     if (k === 1) [6, 7, 8, 9].forEach(buy);
     if (k <= 4) {
-      add("Detener", icon(Hand, 29), "Cancelar las órdenes actuales", () => {
+      add("Detener", icon(Hand, 24), "Cancela las órdenes actuales", () => {
         selected.forEach((j) => game.cmd(7, j));
         play();
       });
       if (k !== 1)
-        add("Asaltar", icon(Flag, 30), "Atacar la comandancia enemiga", () =>
+        add("Asaltar", icon(Flag, 24), "Atacar la comandancia enemiga", () =>
           order(game.bases[1], 0, 0),
         );
     }
   }
   if (k !== 1 || w[i + 1] !== 0) {
     if (k !== 7)
-      add("Cuartel", icon(Castle, 30), "Seleccionar el cuartel · B", () => {
+      add("Cuartel", icon(Castle, 24), "Seleccionar el cuartel · B", () => {
         const j = game.all(0).find((j) => w[j] === 7);
         if (j) center(j);
-        else notice("Selecciona un peón para construir un cuartel");
+        else notice("Seleccioná un peón para construir un cuartel");
       });
-    add("Ejército", icon(Swords, 31), "Seleccionar todo el ejército · G", army);
+    add("Ejército", icon(Swords, 24), "Seleccionar todo el ejército · G", army);
     add(
       "Inactivos",
-      icon(UserRoundSearch, 29),
+      icon(UserRoundSearch, 24),
       "Buscar un peón inactivo · I",
       idle,
     );
   }
   if (list.length < 5)
-    add("Comandancia", icon(Home, 28), "Volver a la comandancia · H", () =>
+    add("Base", icon(Home, 24), "Volver a la comandancia · H", () =>
       center(game.bases[0]),
     );
   return list;
@@ -465,7 +468,10 @@ function update() {
     hotkeys = list;
     const civ = game.civs[team],
       isLeader = k === 4 && selected.length === 1 && i === game.leader(team),
-      n = isLeader && !team ? 20 + game.caudillo.portrait : icons[k];
+      face =
+        isLeader && !team
+          ? portrait(game.caudillo.portrait)
+          : tile(k, team < 2 ? civ : -1);
     const title =
       selected.length > 1
         ? "Grupo · " + selected.length
@@ -480,7 +486,8 @@ function update() {
         const units = selected.filter((j) => w[j] === type);
         if (!units.length) continue;
         const pick = document.createElement("button");
-        pick.innerHTML = tile(icons[type]) + "× " + units.length;
+        pick.innerHTML =
+          tile(type, game.civs[0]) + "<b>" + units.length + "</b>";
         pick.dataset.tip = names[type] + " · Seleccionar solo este tipo";
         pick.setAttribute("aria-label", pick.dataset.tip);
         pick.onclick = () => {
@@ -492,8 +499,8 @@ function update() {
     }
     const info = $("#info");
     info.innerHTML = k
-      ? `<div class="portrait">${tile(n)}</div><div class="details"><small>${team === 2 ? "Recurso" : civs[civ][0] + (team ? " · Rival" : "")}</small><h2>${title}</h2><div class="life"><span></span></div><div class="hp"></div></div>`
-      : `<div class="details"><small>Objetivo</small><h3>Destruye la comandancia rival</h3><span>Selecciona una unidad para darle órdenes.</span></div>`;
+      ? `<div class="portrait">${face}</div><div class="details"><h2>${title}</h2><small>${team === 2 ? "Recurso" : team ? "Rival · " + civs[civ][0] : civs[civ][0]}</small><div class="life"><span></span></div><div class="hp"></div></div>`
+      : `<div class="details idle"><h2>Tomá la comandancia rival</h2><span>Seleccioná una unidad para darle órdenes.</span></div>`;
     if (isLeader) {
       const leader = game.caudillo;
       const title = team ? civs[civ][3] : leader.first + " " + leader.last;
@@ -505,7 +512,7 @@ function update() {
     $("#commands").innerHTML = list
       .map(
         (a, j) =>
-          `<button class="${a.dim ? "dim" : ""}"><span>${a.image}<kbd>${"QERTY"[j]}</kbd></span>${a.label}</button>`,
+          `<button class="${a.dim ? "dim" : ""}"><span>${a.image}</span><em>${a.label}</em><kbd>${"QERTY"[j]}</kbd></button>`,
       )
       .join("");
     document.querySelectorAll("#commands button").forEach((el, j) => {
@@ -526,7 +533,7 @@ function update() {
         : null;
     $(".life span").style.transform =
       "scaleX(" + clamp(progress ?? a / b, 0, 1) + ")";
-    $(".life span").style.background = progress === null ? "" : "#ecb755";
+    $(".life span").style.background = progress === null ? "" : "#d8b066";
     const hp =
       progress !== null
         ? (w[i + 12] ? names[w[i + 12]] : "Construyendo") +
@@ -559,8 +566,7 @@ function bars() {
   let found = false;
   for (const [i, o] of world.objects) {
     if (w[i] === 4 && !w[i + 1] && w[14] === w[i + 19]) {
-      const pos = o.mesh.position;
-      const [x, y] = world.screen(pos.x, pos.y + o.h + 0.3, pos.z);
+      const [x, y] = world.screen(o.x, o.y + o.h + 0.25, o.z);
       pin.style.transform = `translate(${x}px,${y - 6}px) translate(-50%,-100%)`;
       found = true;
     }
@@ -576,12 +582,7 @@ function bars() {
       if (existing) existing.hidden = true;
       continue;
     }
-    const pos = o.mesh.position;
-    const [x, y] = world.screen(
-      pos.x,
-      pos.y + o.h * o.mesh.scale.y + 0.3,
-      pos.z,
-    );
+    const [x, y] = world.screen(o.x, o.y + o.h * o.grow + 0.2, o.z);
     if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) {
       if (existing) existing.hidden = true;
       continue;
@@ -595,36 +596,15 @@ function bars() {
     }
     if (el.hidden) el.hidden = false;
     el.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
-    el.style.width = w[i] >= 5 ? "74px" : "34px";
-    el.firstChild.style.background = w[i + 1] ? "#e35239" : "#60d697";
+    el.style.width = w[i] >= 5 ? "64px" : "28px";
+    el.firstChild.style.background = w[i + 1] ? "#d2452f" : "#a9c26a";
     el.firstChild.style.transform =
-      "scaleX(" +
-      clamp(w[i + 11] ? 1 - w[i + 11] / 8 : w[i + 4] / w[i + 5], 0, 1) +
-      ")";
+      "scaleX(" + clamp(w[i + 11] ? o.grow : w[i + 4] / w[i + 5], 0, 1) + ")";
   }
   pin.hidden = !found;
 }
 function chartBase() {
-  miniBg = document.createElement("canvas");
-  miniBg.width = 400;
-  miniBg.height = 320;
-  const c = miniBg.getContext("2d");
-  c.drawImage(world.tex.image, 224, 192, 1600, 1280, 0, 0, 400, 320);
-  c.fillStyle = "#59411f44";
-  c.fillRect(0, 0, 400, 320);
-  for (let z = 0; z < 320; z++)
-    for (let x = 0; x < 400; x++) {
-      const d = shore(game.map, x / 5 - 40, z / 5 - 32);
-      if (d < 0) {
-        c.fillStyle = game.map === 2 ? "#605752" : "#297a88";
-        c.fillRect(x, z, 1, 1);
-      }
-    }
-  if (game.map === 0)
-    for (const z of [-14, 14]) {
-      c.fillStyle = "#a56b3c";
-      c.fillRect(180 + river(z) * 5, 154 + z * 5, 40, 12);
-    }
+  miniBg = world.chart;
 }
 function chart() {
   mc.drawImage(miniBg, 0, 0);
@@ -633,30 +613,25 @@ function chart() {
       y = 160 + w[i + 3] * 5,
       k = w[i],
       t = w[i + 1],
-      r = k === 5 ? 11 : k > 4 ? 5 : 3;
-    mc.fillStyle =
-      t === 2
-        ? ["#9b4124", "#31572f", "#fadc60", "#b0a7a0"][k - 10]
-        : t === 1
-          ? "#e23b26"
-          : "#00e4d7";
-    mc.strokeStyle = t === 1 ? "#692115" : "#1c322c";
-    mc.lineWidth = 2;
-    mc.beginPath();
-    mc.arc(x, y, r, 0, Math.PI * 2);
-    mc.fill();
-    mc.stroke();
-    if (k === 5) {
-      mc.fillStyle = "#fff7bd";
+      own = t === 0;
+    if (t === 2) {
+      mc.fillStyle = ["#c9762f", "#2f3d22", "#e2b13f", "#c4beb4"][k - 10];
       mc.fillRect(x - 4, y - 4, 8, 8);
+      continue;
     }
+    // Your people carry a light rim, the rival a dark one.
+    const r = k === 5 ? 11 : k > 4 ? 7 : 5;
+    mc.fillStyle = own ? "#f3ecdb" : "#140f0d";
+    mc.fillRect(x - r - 2, y - r - 2, 2 * r + 4, 2 * r + 4);
+    mc.fillStyle = livery[game.civs[t]].css;
+    mc.fillRect(x - r, y - r, 2 * r, 2 * r);
   }
   const selectedBase = selected[0];
   if (producer(w, selectedBase) && w[selectedBase + 22]) {
     const j = w[selectedBase + 23];
     const x = 200 + 5 * (j ? w[j + 2] : w[selectedBase + 8]),
       y = 160 + 5 * (j ? w[j + 3] : w[selectedBase + 9]);
-    mc.strokeStyle = "#fff095";
+    mc.strokeStyle = "#f3ecdb";
     mc.lineWidth = 3;
     mc.beginPath();
     mc.moveTo(200 + 5 * w[selectedBase + 2], 160 + 5 * w[selectedBase + 3]);
@@ -665,7 +640,7 @@ function chart() {
     mc.strokeRect(x - 6, y - 6, 12, 12);
   }
   const [x, z] = world.point(0, 0);
-  mc.strokeStyle = "#fff6d7";
+  mc.strokeStyle = "#f3ecdb";
   mc.lineWidth = 3;
   mc.strokeRect(
     200 + x * 5,
@@ -675,7 +650,7 @@ function chart() {
   );
 }
 function order(j, x, z) {
-  if (paused) return notice("Reanuda la partida para dar órdenes");
+  if (paused) return notice("Reanudá la partida para dar órdenes");
   const action = intent(game, selected, j, x, z);
   if (action.error) return notice(action.error);
   if (action.rally) {
@@ -690,7 +665,7 @@ function order(j, x, z) {
   world.pulse(
     j ? w[j + 2] : x,
     j ? w[j + 3] : z,
-    j && w[j + 1] === 1 ? 0xff6342 : 0xffe399,
+    j && w[j + 1] === 1 ? [0.95, 0.3, 0.18] : [0.95, 0.91, 0.8],
   );
   play(j && w[j + 1] === 1 ? 2 : 0);
 }
@@ -748,9 +723,9 @@ field.onpointerdown = (e) => {
 };
 function inBox(x, y, a, b) {
   return game.all(0).filter((i) => {
-    const pos = world.objects.get(i)?.mesh.position;
-    if (!pos || w[i] > 4) return false;
-    const [sx, sy] = world.screen(pos.x, pos.y + 0.54, pos.z);
+    const o = world.objects.get(i);
+    if (!o || w[i] > 4) return false;
+    const [sx, sy] = world.screen(o.x, o.y + 0.6, o.z);
     return (sx - x) * (sx - a) <= 0 && (sy - y) * (sy - b) <= 0;
   });
 }
@@ -828,7 +803,7 @@ window.onpointerup = (e) => {
   } else if (pan && !touch) return;
   else if (building) {
     if (!game.valid(building, tx, tz)) {
-      notice("Elige terreno libre para construir");
+      notice("Elegí terreno libre para construir");
       return;
     }
     purchase(selected[0], building, tx, tz);
@@ -891,7 +866,7 @@ window.onpointermove = (e) => {
 function pause() {
   if (mode) return;
   paused = !paused;
-  $("#pause").innerHTML = icon(paused ? Play : Pause, 19);
+  $("#pause").innerHTML = icon(paused ? Play : Pause, 17);
   if (paused) notice("Partida en pausa · Espacio para continuar", 0);
   else notice("Partida reanudada", 950);
   play();
@@ -915,12 +890,12 @@ function modal(title, id, body) {
   ui.inert = true;
   $("#veil").hidden = false;
   $("#dialog").scrollTop = 0;
-  $("#dialog").className = "panel " + id;
+  $("#dialog").className = id;
   $("#dialog").innerHTML =
     (!game || w[2]
       ? ""
       : '<button id="close" aria-label="Cerrar">' + icon(X) + "</button>") +
-    "<small>Caudillos · Alpha</small><h1>" +
+    "<h1>" +
     title +
     "</h1>" +
     body;
@@ -959,7 +934,7 @@ function menu() {
     "options",
     `
  <p>${maps[game.map][0]} · ${clock(w[1])}</p>
- ${ended ? "<p>" + (w[2] === 1 ? "Has destruido la comandancia rival." : "Tu comandancia ha caído.") + "</p>" : '<button id="resume" class="primary">' + icon(Play) + "Continuar</button>"}
+ ${ended ? "<p>" + (w[2] === 1 ? "Destruiste la comandancia rival." : "Cayó tu comandancia.") + "</p>" : '<button id="resume" class="primary">' + icon(Play) + "Continuar</button>"}
  ${accounts?.render() ?? ""}
  <button id="new">${icon(Flag)}Nueva escaramuza</button>
  ${ended ? "" : '<button id="save">' + icon(Save) + "Guardar en este equipo</button>"}
@@ -967,9 +942,10 @@ function menu() {
  <div class="scale-control">
    <label for="ui-scale">Tamaño de interfaz</label>
    <output id="ui-value" for="ui-scale"></output>
-   <input type="range" id="ui-scale" min="70" max="100" step="5">
+   <input type="range" id="ui-scale" min="70" max="130" step="5">
    <button id="ui-reset" type="button" aria-label="Restablecer tamaño de interfaz">Restablecer</button>
  </div>
+ <button id="power" aria-pressed="${saving}">${icon(Gauge)}Ahorro de recursos: ${saving ? "sí, 30 cuadros" : "no, 60 cuadros"}</button>
  <button id="guide">${icon(BookOpen)}Cómo jugar</button>
  <button id="sound">${icon(audible ? Volume2 : VolumeX)}Sonido ${audible ? "activado" : "desactivado"}</button>
  `,
@@ -982,7 +958,7 @@ function menu() {
     $("#resume").onclick = () => {
       if (paused) {
         paused = false;
-        $("#pause").innerHTML = icon(Pause, 19);
+        $("#pause").innerHTML = icon(Pause, 17);
       }
       close();
     };
@@ -1002,6 +978,15 @@ function menu() {
     menu();
     play();
   };
+  $("#power").onclick = () => {
+    saving = !saving;
+    try {
+      localStorage.setItem("caudillos-ahorro", saving ? "1" : "0");
+    } catch {}
+    applyPower();
+    world.resize();
+    menu();
+  };
   $("#guide").onclick = guide;
   $("#new").onclick = () => configure();
 }
@@ -1009,13 +994,13 @@ function guide() {
   modal(
     "Cómo jugar",
     "help",
-    `<p>Destruye la comandancia roja y protege la tuya. Rival de IA · ${civs[game.civs[1]][0]}.</p>
- <p>${icon(MousePointerClick)} Clic para seleccionar, arrastra para formar un grupo. Mayús añade unidades. Clic derecho para mover, recoger, construir o atacar.</p>
- <p>${icon(Move)} Lleva el ratón al borde del mapa o arrastra con el botón central. Usa la rueda para acercarte y el minimapa para viajar. También puedes usar WASD o las flechas.</p>
- <p>${icon(Pickaxe)} Envía peones a una granja, frutales, bosque, oro o piedra. Asigna varios a una obra para acelerarla. Las casas aumentan tu límite hasta 60.</p>
- <p>${icon(Flag)} Selecciona la comandancia o un cuartel y haz clic derecho para fijar el destino de las próximas unidades. Los peones pueden ir a trabajar o reparar. Haz clic en un puesto para cancelarlo. Mayús + clic entrena hasta cinco.</p>
- <p>${icon(Swords)} Entrena soldados en el cuartel. Pulsa G para reunirlos y Asaltar para atacar. Completá la movilización en la comandancia para desbloquear jinetes.</p>
- <p>Interfaz · Usa − y + para cambiar el tamaño de los paneles. Pulsa 0 para restablecerlo.</p>
+    `<p>Destruí la comandancia rival y protegé la tuya. Enfrente: ${civs[game.civs[1]][0]}.</p>
+ <p>${icon(MousePointerClick)} Clic para seleccionar, arrastrá para formar un grupo. Mayús suma unidades. Clic derecho para mover, recoger, construir o atacar.</p>
+ <p>${icon(Move)} Llevá el mouse al borde del mapa o arrastrá con el botón central. La rueda acerca y el minimapa te lleva a cualquier punto. También andan WASD y las flechas.</p>
+ <p>${icon(Pickaxe)} Mandá peones a una granja, frutales, monte, oro o piedra. Poné varios en una obra para acelerarla. Las casas aumentan tu límite hasta 60.</p>
+ <p>${icon(Flag)} Seleccioná la comandancia o un cuartel y hacé clic derecho para fijar el destino de las próximas unidades. Los peones pueden ir directo a trabajar o reparar. Clic en un puesto de la cola para cancelarlo. Mayús + clic entrena hasta cinco.</p>
+ <p>${icon(Swords)} Entrená soldados en el cuartel. Con G los seleccionás a todos y Asaltar para atacar. Completá la movilización en la comandancia para desbloquear jinetes.</p>
+ <p>Con − y + cambiás el tamaño de los paneles. Con 0 vuelve al normal.</p>
  <p>C · Caudillo &nbsp; H · Comandancia &nbsp; B · Cuartel &nbsp; I · Peón inactivo<br>Espacio · Pausa &nbsp; Esc · Cancelar o abrir menú</p>
  <button id="back" class="primary">Volver</button>`,
   );
@@ -1024,9 +1009,17 @@ function guide() {
 function configure(map = game?.map ?? 0, enemy = game?.civs[1]) {
   const leader = accounts.player.caudillo;
   const edit = () =>
-    editLeader({ accounts, modal, tile, done: () => configure(map, enemy) });
+    editLeader({
+      accounts,
+      modal,
+      tile,
+      portrait,
+      done: () => configure(map, enemy),
+    });
+  if (!world) loadArt(needsDetail(saving)).catch(() => {});
   if (!leader) return edit();
   const civ = leader.faction;
+  document.documentElement.style.setProperty("--divisa", livery[civ].css);
   if (enemy === undefined || enemy === civ) enemy = civ < 2 ? 2 : 0;
   let local;
   try {
@@ -1040,19 +1033,17 @@ function configure(map = game?.map ?? 0, enemy = game?.civs[1]) {
     )
     .join("");
   modal(
-    "Nueva escaramuza",
+    "Prepará la escaramuza",
     "setup",
     `
-    <div class="commander">${tile(20 + leader.portrait)}${shield(civ, leader.emblem)}
-      <div><small>${civs[civ][0]}</small><h2 id="full-name"></h2><span>${skills[leader.skill][0]} · ${skills[leader.skill][1]}</span></div>
+    <div class="commander">${portrait(leader.portrait)}
+      <div><h2 id="full-name"></h2><span>${civs[civ][0]}. ${civs[civ][1]}</span><span>${skills[leader.skill][0]}. ${skills[leader.skill][1]}</span></div>
       <button id="edit-leader">Editar caudillo</button>
     </div>
-    <p>${civs[civ][1]}</p>
     <h3>Campo de batalla</h3>
-    <div class="choices maps">${maps.map(([name], i) => `<button class="${map === i ? "active" : ""}" aria-pressed="${map === i}">${tile(16 + i)}${name}</button>`).join("")}</div>
+    <div class="choices maps">${maps.map(([name], i) => `<button class="${map === i ? "active" : ""}" aria-pressed="${map === i}">${plan(i)}${name}</button>`).join("")}</div>
     <p>${maps[map][1]}</p>
-    <footer><label>Rival IA <select>${options}</select></label><button class="primary" id="start">${icon(Swords)}Comenzar</button></footer>
-    <small>Seleccioná a tu caudillo con C</small>
+    <footer><label>Rival <select>${options}</select></label><button class="primary" id="start">Comenzar</button></footer>
     ${game ? "<p>Al comenzar se reemplaza la partida actual. Los cambios de facción y habilidad se aplican en partidas nuevas.</p>" : `<div class="links"><button id="profile">Mi cuenta · ${accounts.player.user}</button>${accounts.player.saved ? '<button id="continue-cloud">Cargar de la nube</button>' : ""}${local ? '<button id="local">Cargar local</button>' : ""}</div>`}`,
   );
   $("#full-name").textContent = leader.first + " " + leader.last;
@@ -1137,7 +1128,11 @@ window.onpointercancel = window.onblur = () => {
   dragMini = false;
   $("#dragbox").hidden = true;
 };
-window.onresize = () => world?.resize();
+window.onresize = () => {
+  if (!world) return;
+  world.resize();
+  world.prepare(needsDetail(saving)).catch(() => {});
+};
 document.onvisibilitychange = () => {
   if (document.hidden && !mode && !paused) pause();
   if (!document.hidden && game) accounts.check();
@@ -1145,6 +1140,8 @@ document.onvisibilitychange = () => {
 let last = 0,
   refresh = 0;
 function frame(t) {
+  requestAnimationFrame(frame);
+  if (last && t - last < (saving ? 31 : 14)) return;
   const dt = last ? Math.min(0.2, (t - last) / 1000) : 0;
   last = t;
   if (!mode) {
@@ -1212,11 +1209,10 @@ function frame(t) {
     }
     if (w[2]) menu();
   }
-  requestAnimationFrame(frame);
 }
 if (location.protocol === "file:") {
   $("#loading p").innerHTML =
-    '<a href="https://ataschz.me/dominios">Inicia sesión en ataschz.me para jugar</a>';
+    '<a href="https://ataschz.me/dominios">Iniciá sesión en ataschz.me para jugar</a>';
 } else {
   await accounts.init();
   $("#loading").hidden = true;
