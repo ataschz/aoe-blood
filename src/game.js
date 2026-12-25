@@ -1,35 +1,93 @@
+// Keep the five numeric slots stable for saves from Dominios.
 export const civs = [
-  ["Persas", "Caballería con un 35 % más de ataque.", "Sol"],
-  ["Turcos", "Arqueros con un 35 % más de ataque.", "Luna"],
-  ["Chinos", "Recolección un 25 % más rápida.", "Dragón"],
-  ["Bizantinos", "Edificios con un 35 % más de resistencia.", "Águila"],
-  ["Godos", "Los lanceros cuestan 20 alimentos menos.", "Lobo"],
+  [
+    "Unitarios porteños",
+    "Caballería con un 35 % más de ataque.",
+    "Buenos Aires",
+    "Juan Lavalle",
+    4,
+    "Coracero de Lavalle",
+    7,
+    "Academia militar",
+  ],
+  [
+    "Liga del Interior",
+    "Fusileros con un 35 % más de ataque.",
+    "Córdoba",
+    "José María Paz",
+    3,
+    "Fusilero veterano",
+    7,
+    "Maestranza",
+  ],
+  [
+    "Federales bonaerenses",
+    "Producción de alimentos un 50 % más rápida.",
+    "Buenos Aires",
+    "Juan Manuel de Rosas",
+    4,
+    "Colorado del Monte",
+    9,
+    "Saladero",
+  ],
+  [
+    "Federales del Litoral",
+    "Marcha +15 %, madera +20 % y edificios defensivos, cuarteles y casas con un 35 % más de vida.",
+    "Santa Fe",
+    "Estanislao López",
+    2,
+    "Lancero del Litoral",
+    7,
+    "Astillero fluvial",
+  ],
+  [
+    "Federales del Interior",
+    "Los lanceros cuestan 20 alimentos menos. Extracción de oro +20 %.",
+    "La Rioja",
+    "Facundo Quiroga",
+    2,
+    "Montonero",
+    7,
+    "Campamento montonero",
+  ],
+];
+export const skills = [
+  ["Sin habilidad", "Partida de la primera Alpha"],
+  ["Logística", "Empezás con 100 de madera extra."],
+  ["Veteranía", "Tus soldados tienen un 15 % más de vida."],
+  ["Baqueano", "Todas tus unidades se mueven un 10 % más rápido."],
 ];
 export const maps = [
-  ["Río de Ámbar", "Dos puentes cruzan el oasis. Protege los accesos."],
-  ["Llanuras de Jade", "Praderas abiertas y abundantes bosques."],
-  ["Paso del Norte", "Dos pasos entre las cumbres nevadas."],
-  ["Lagos Gemelos", "Dos lagos dejan un corredor central rico en oro."],
+  ["Paso del Salado", "Dos puentes cruzan el río. Protegé los accesos."],
+  ["Llanura del Litoral", "Praderas abiertas y abundantes bosques."],
+  ["Sierras de Córdoba", "Dos pasos estrechos entre las sierras."],
+  ["Lagunas del Sur", "Dos lagunas dejan un corredor central rico en oro."],
 ];
 export const names = [
   "",
-  "Aldeano",
+  "Peón",
   "Lancero",
-  "Arquero",
+  "Fusilero",
   "Jinete",
-  "Ciudadela",
+  "Comandancia",
   "Casa",
   "Cuartel",
-  "Torre",
+  "Mangrullo",
   "Granja",
   "Frutales",
   "Bosque",
   "Mina de oro",
   "Cantera",
-  "Edad II",
+  "Movilización",
 ];
+export function unitName(kind, faction) {
+  const c = civs[faction];
+  if (c && kind === c[4]) return c[5];
+  if (c && kind === c[6]) return c[7];
+  return names[kind];
+}
 export const resources = ["Alimento", "Madera", "Oro", "Piedra"];
-export const icons = [0, 4, 5, 6, 7, 0, 8, 9, 10, 11, 12, 13, 14, 15];
+export const icons = [0, 28, 29, 30, 31, 32, 33, 34, 35, 11, 12, 13, 14, 15];
 export const clamp = (n, a, b) => Math.max(a, Math.min(n, b));
 export function random(seed) {
   return () => {
@@ -196,7 +254,7 @@ class Routes {
   }
 }
 export class Game {
-  constructor(module, civ = 0, map = 0, enemy = (civ + 1) % 5) {
+  constructor(module, civ = 0, map = 0, enemy = (civ + 1) % 5, skill = 0) {
     const engine = new WebAssembly.Instance(module).exports;
     const ptr = engine.memory.grow(1) * 65536;
     const w = (this.w = new Float64Array(engine.memory.buffer, ptr, 8192));
@@ -217,6 +275,10 @@ export class Game {
       const h = 4 + 12 * team,
         s = 1 - 2 * team;
       w.set([480, 365, 245, 180, this.civs[team], 1], h);
+      if (!team) {
+        w[h + 9] = skill;
+        if (skill === 1) w[h + 1] += 100;
+      }
       const spawn = (k, x, z, f = team) =>
         this.cmd(0, k, f, s * (x - 13), s * (z + 14));
       this.bases.push(spawn(5, 0, 0));
@@ -244,6 +306,10 @@ export class Game {
         [3.9, 3, 3],
       ])
         spawn(k, x, z);
+      if (skill) {
+        const leader = spawn(4, 0, 4.35);
+        w[h + 10] = w[leader + 19];
+      }
     }
     for (let t = 0; t < 60; t++) {
       const x = rand() * 70 - 35,
@@ -266,6 +332,16 @@ export class Game {
       if (this.w[i] && (team === undefined || this.w[i + 1] === team))
         a.push(i);
     return a;
+  }
+  leader(team = 0) {
+    const generation = this.w[14 + 12 * team];
+    return (
+      (generation &&
+        this.all(team).find(
+          (i) => this.w[i] === 4 && this.w[i + 19] === generation,
+        )) ||
+      0
+    );
   }
   prices(k, team = 0) {
     return resources.map((_, r) => this.cmd(3, k, r, this.civs[team]));

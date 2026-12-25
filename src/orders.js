@@ -16,7 +16,7 @@ export function intent(game, selected, j, x, z) {
   const i = selected[0],
     rally = producer(w, i);
   if (!i || w[i + 1] !== 0 || (!rally && w[i] > 4))
-    return { error: "Selecciona una unidad, la ciudadela o un cuartel" };
+    return { error: "Selecciona una unidad, la comandancia o un cuartel" };
   if (!j && !land(map, x, z, 0.2)) return { error: "Destino inaccesible" };
   if (j && w[j + 1] === 0 && w[j] < 5)
     return { error: "Selecciona el terreno para mover" };
@@ -26,7 +26,7 @@ export function intent(game, selected, j, x, z) {
       return {
         error: rally
           ? "El cuartel admite terreno o enemigos"
-          : "Necesitas un aldeano",
+          : "Necesitas un peón",
       };
     if (!rally && w[j] < 9 && !w[j + 11] && w[j + 4] >= w[j + 5])
       return { error: "Edificio en perfecto estado" };

@@ -7,6 +7,7 @@
 /// 20/21 path waypoint, 22 moving, 23 original order.
 /// For producers 22 enables a rally, 23 is its target (0 = ground at 8/9).
 /// Keeping rally orders separate from 7 lets a citadel keep firing.
+/// Team header +9 is the talent, +10 the mounted leader generation.
 /// Slots 6000 onward hold projectiles.
 namespace dominios
 
@@ -49,6 +50,7 @@ fn spawn(mut w: [f64], k: f64, team: f64, x: f64, z: f64) -> u64 {
     w[i+3] = z
     w[i+4] = life(k)
     if team < 2.0 && w[base(team)+4] == 3.0 && k >= 5.0 && k < 9.0 { w[i+4] *= 1.35 }
+    if team < 2.0 && w[base(team)+9] == 2.0 && k >= 2.0 && k <= 4.0 { w[i+4] *= 1.15 }
     w[i+5] = w[i+4]
     w[i+6] = size(k)
     w[i+8] = x
@@ -280,7 +282,7 @@ fn act(mut w: [f64], i: u64, dt: f64) {
                     w[j+11] = std.num.max(0.0,w[j+11]-dt)
                 } else if w[j] >= 9.0 {
                     let r = if w[j] == 9.0 { 0u64 } else { w[j].to_u64()-10 }
-                    let yield_rate: f64 = if civ == 2.0 { 3.75 } else { 3.0 }
+                    let yield_rate: f64 = if civ == 2.0 && r == 0 { 4.5 } else if (civ == 3.0 && r == 1) || (civ == 4.0 && r == 2) { 3.6 } else { 3.0 }
                     let amount = std.num.min(w[j+4],dt*yield_rate)
                     w[h+r] += amount
                     w[j+4] -= amount
@@ -308,6 +310,8 @@ fn act(mut w: [f64], i: u64, dt: f64) {
         let dz = w[i+21]-w[i+3]
         let d = std.num.max(0.001,std.f64.sqrt(dx*dx+dz*dz))
         let speed: f64 = if k == 4.0 { 4.6 } else if k == 1.0 { 2.45 } else { 2.9 }
+        if civ == 3.0 { speed *= 1.15 }
+        if w[h+9] == 3.0 { speed *= 1.10 }
         vx = speed*dx/d
         vz = speed*dz/d
         w[i+16] = dx/d

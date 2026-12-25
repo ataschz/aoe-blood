@@ -27,7 +27,7 @@ test("El clic derecho distingue trabajo, combate, reunión y objetivos inválido
   assert(intent(game, [base], worker).error);
   assert(intent(game, [base], 0, 0, 0).error);
   assert(intent(game, [], rival).error);
-  assert.equal(intent(game, [hall], rival).label, "Atacar · Ciudadela");
+  assert.equal(intent(game, [hall], rival).label, "Atacar · Comandancia");
   assert.equal(intent(game, [base], food).label, "Recolectar · Frutales");
   assert.equal(intent(game, [worker, fighter], food).rally, false);
   assert.equal(intent(game, [base], 0, -18, 22).rally, true);

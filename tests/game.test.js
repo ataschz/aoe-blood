@@ -12,13 +12,15 @@ const advance = (game, seconds) => {
 test("El módulo Blood se ejecuta sin servicios externos", () => {
   assert.deepEqual(WebAssembly.Module.imports(engine), []);
 });
-test("Las cinco civilizaciones aplican bonificaciones", () => {
+test("Las cinco facciones aplican bonificaciones", () => {
   const games = civs.map((_, c) => new Game(engine, c));
-  const [persia, turkey, china, byzantium, goths] = games;
-  assert.equal(byzantium.w[36], 2430);
-  assert.equal(goths.prices(2)[0], 35);
+  const [portenos, liga, bonaerenses, litoral, interior] = games;
+  assert.equal(litoral.w[36], 2430);
+  assert.equal(interior.prices(2)[0], 35);
   games.forEach((g) => advance(g, 5));
-  assert(china.w[4] > persia.w[4]);
+  assert(bonaerenses.w[4] > portenos.w[4]);
+  assert(litoral.w[5] > portenos.w[5]);
+  assert(interior.w[6] > portenos.w[6]);
   const strike = (g, kind) => {
     const enemy = g.cmd(0, 6, 1, -29, 22);
     const attacker = g.cmd(0, kind, 0, -29, 24);
@@ -26,14 +28,14 @@ test("Las cinco civilizaciones aplican bonificaciones", () => {
     advance(g, 0.55);
     return g.w[enemy + 5] - g.w[enemy + 4];
   };
-  assert(strike(persia, 4) > strike(china, 4));
-  assert(strike(turkey, 3) > strike(byzantium, 3));
+  assert(strike(portenos, 4) > strike(bonaerenses, 4));
+  assert(strike(liga, 3) > strike(litoral, 3));
 });
-test("Una flecha tarda en impactar y puede fallar", () => {
+test("Un disparo tarda en impactar y puede fallar", () => {
   const g = new Game(engine);
-  const archer = g.cmd(0, 3, 0, -33, 23),
+  const shooter = g.cmd(0, 3, 0, -33, 23),
     enemy = g.cmd(0, 1, 1, -27, 23);
-  g.cmd(6, archer, enemy);
+  g.cmd(6, shooter, enemy);
   g.step();
   assert.equal(g.w[enemy + 4], 55);
   g.cmd(6, enemy, 0, -27, 29);
@@ -149,7 +151,7 @@ test("Cancelar cualquier puesto devuelve el coste y libera población sin desord
   assert.equal(w[hall + 12], 3);
   assert(w[4] > food);
 });
-test("La ciudadela envía la cola al recurso y deja de hacerlo cuando se agota", () => {
+test("La comandancia envía la cola al recurso y deja de hacerlo cuando se agota", () => {
   const g = new Game(engine),
     w = g.w,
     base = g.bases[0],
@@ -169,7 +171,7 @@ test("La ciudadela envía la cola al recurso y deja de hacerlo cuando se agota",
   advance(g, 3);
   assert.equal(w[g.all(0).at(-1) + 7], 0);
 });
-test("Los nuevos aldeanos reparan casas y completan obras", () => {
+test("Los nuevos peones reparan casas y completan obras", () => {
   const g = new Game(engine),
     w = g.w,
     base = g.bases[0],
@@ -198,4 +200,27 @@ test("El cuartel rechaza recursos, ordena marchar y cambia a un objetivo enemigo
   assert.equal(w[g.all(0).at(-1) + 23], g.bases[1]);
   g.cmd(7, hall);
   assert.equal(w[hall + 22], 0);
+});
+
+test("Las habilidades y la identidad de la montura sobreviven a la carga", () => {
+  const [original, logistics, veteran, scout] = [0, 1, 2, 3].map(
+    (skill) => new Game(engine, 0, 1, 1, skill),
+  );
+  assert.equal(logistics.w[5], original.w[5] + 100);
+  assert.equal(logistics.w[17], original.w[17]);
+  assert.equal(original.leader(), 0);
+  assert.equal(veteran.w[veteran.leader() + 5], 190 * 1.15);
+  assert.equal(veteran.w[veteran.leader(1) + 5], 190);
+  for (const game of [veteran, scout]) {
+    game.order([game.leader()], 0, -13, 28);
+    advance(game, 1);
+  }
+  assert(scout.w[scout.leader() + 3] > veteran.w[veteran.leader() + 3]);
+  original.w.set(veteran.w);
+  assert.equal(original.leader(), veteran.leader());
+  const slot = original.leader();
+  original.w[slot] = 0;
+  assert.equal(original.cmd(0, 4, 0, -13, 20), slot);
+  assert.equal(original.leader(), 0);
+  assert.equal(original.w[slot + 5], 190 * 1.15);
 });
