@@ -72,43 +72,49 @@ test("La edad desbloquea la caballería y no se puede comprar dos veces", () => 
 });
 for (const [m, [name]] of maps.entries()) {
   test(name + " · Inicio en tierra firme y derrota por inactividad", () => {
-    const g = new Game(engine, 0, m),
+    const g = new Game(engine, 0, m, 1, (m % 3) + 1),
       w = g.w;
     for (const i of g.all()) assert(land(m, w[i + 2], w[i + 3], w[i + 6]));
     advance(g, 400);
     assert.equal(w[2], 2);
   });
-  test(name + " · Victoria con cuartel adicional, avance y asalto", () => {
-    const g = new Game(engine, 0, m),
-      w = g.w;
-    const worker = g.all(0).find((i) => w[i] === 1 && !w[i + 7]);
-    g.cmd(2, g.bases[0], 14);
-    g.cmd(2, worker, 7, -13, 22);
-    for (let second = 0; second < 400 && !w[2]; second++) {
-      const army = g.all(0);
-      if (second === 18)
-        g.order(
-          [worker],
-          army.find((i) => w[i] === 9),
-          0,
-          0,
-        );
-      if (second < 153) {
-        for (const hall of army.filter((i) => w[i] === 7 && !w[i + 12])) {
-          if (g.cmd(2, hall, 4) < 0) g.cmd(2, hall, 3);
+  for (const talent of [0, 2])
+    test(
+      name +
+        " · Victoria con cuartel adicional, avance y asalto · " +
+        (talent ? "Veteranía" : "Alpha anterior"),
+      () => {
+        const g = new Game(engine, 0, m, 1, talent),
+          w = g.w;
+        const worker = g.all(0).find((i) => w[i] === 1 && !w[i + 7]);
+        g.cmd(2, g.bases[0], 14);
+        g.cmd(2, worker, 7, -13, 22);
+        for (let second = 0; second < 400 && !w[2]; second++) {
+          const army = g.all(0);
+          if (second === 18)
+            g.order(
+              [worker],
+              army.find((i) => w[i] === 9),
+              0,
+              0,
+            );
+          if (second < 153) {
+            for (const hall of army.filter((i) => w[i] === 7 && !w[i + 12])) {
+              if (g.cmd(2, hall, 4) < 0) g.cmd(2, hall, 3);
+            }
+          }
+          if (second >= 155 && second % 5 === 0)
+            g.order(
+              army.filter((i) => w[i] >= 2 && w[i] < 5),
+              g.bases[1],
+              0,
+              0,
+            );
+          advance(g, 1);
         }
-      }
-      if (second >= 155 && second % 5 === 0)
-        g.order(
-          army.filter((i) => w[i] >= 2 && w[i] < 5),
-          g.bases[1],
-          0,
-          0,
-        );
-      advance(g, 1);
-    }
-    assert.equal(w[2], 1);
-  });
+        assert.equal(w[2], 1);
+      },
+    );
 }
 
 test("El cuartel reserva población, cobra una vez y respeta el orden de la cola", () => {

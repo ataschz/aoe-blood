@@ -1,3 +1,4 @@
+import { editLeader, shield } from "./caudillo.js";
 import "@fontsource/cinzel/latin-600.css";
 import "@fontsource/cinzel/latin-700.css";
 import "@fontsource/alegreya-sans/latin-500.css";
@@ -40,6 +41,8 @@ import {
   Game,
   clamp,
   civs,
+  skills,
+  unitName,
   maps,
   names,
   resources,
@@ -53,14 +56,13 @@ const $ = (q) => document.querySelector(q);
 const icon = (name, size = 22) =>
   createElement(name, { width: size, height: size, "stroke-width": 1.7 })
     .outerHTML;
-const tile = (n) =>
-  '<i class="tile ' +
-  (n > 15 ? "extra" : "") +
-  '" style="background-position:' +
-  (n > 15 ? n % 2 : (n % 4) / 3) * 100 +
-  "% " +
-  (n > 15 ? Math.floor((n - 16) / 2) : Math.floor(n / 4) / 3) * 100 +
-  '%"></i>';
+const tile = (n) => {
+  const map = n >= 16 && n < 20,
+    actor = n >= 20;
+  const index = actor ? n - 20 : map ? n - 16 : n;
+  const side = map ? 2 : 4;
+  return `<i class="tile ${map ? "extra" : actor ? "actor" : ""}" style="background-position:${(100 * (index % side)) / (side - 1)}% ${(100 * Math.floor(index / side)) / (side - 1)}%"></i>`;
+};
 const crest =
   '<svg class="crest" viewBox="0 0 64 64" fill="none" stroke="currentColor"><g transform="translate(32 32)">' +
   Array.from(
@@ -89,22 +91,22 @@ function play(i = 0) {
   lastSound = performance.now();
 }
 $("#hud").innerHTML = `
- <div id="shade"></div>
+ <div id="shade"></div><button hidden id="leader-pin" aria-label="Seleccionar caudillo"></button>
  <svg id="route" width="100%" height="100%"><line stroke="#ffe590" stroke-width="2" stroke-dasharray="6 6"/></svg>
  <div id="marker">${icon(Flag, 30)}</div>
  <div id="interface"><div id="alpha">Alpha</div>
- <button id="faction" class="panel" data-tip="Elegir civilización y mapa"><span class="pennant">${crest}</span><div><h2></h2><small></small></div>${icon(ChevronDown, 16)}</button>
+ <button id="faction" class="panel" data-tip="Caudillo y mapa"><span class="pennant">${crest}</span><div><h2></h2><small></small></div>${icon(ChevronDown, 16)}</button>
  <div id="stock" class="panel">${[...resources, "Población"].map((name, i) => '<div data-tip="' + name + '">' + (i === 4 ? icon(Users, 26) : tile(12 + i)) + "<b></b></div>").join("")}</div>
  <div id="controls"><div class="panel"><button id="pause" data-tip="Pausa · Espacio">${icon(Pause, 19)}</button><time>00:00</time><button id="speed" data-tip="Velocidad de juego">1×</button></div><button id="menu" class="panel" data-tip="Menú · Esc">${icon(Menu, 25)}</button></div>
  <div id="info" class="panel"></div>
  <div id="squad" class="panel" hidden></div>
  <div id="production" class="panel" hidden></div><div id="hint"></div>
  <div id="commands" class="panel"></div>
- <div id="chart" class="panel"><div id="region"></div><canvas id="mini" width="400" height="320"></canvas><button id="locate" data-tip="Ir a tu ciudadela · H">${icon(LocateFixed, 18)}</button></div>
+ <div id="chart" class="panel"><div id="region"></div><canvas id="mini" width="400" height="320"></canvas><button id="locate" data-tip="Ir a tu comandancia · H">${icon(LocateFixed, 18)}</button></div>
  </div>
  <div id="dragbox"></div><div id="notice"></div><div id="tooltip"></div><div id="bars"></div>
  <div id="veil" hidden><section class="panel" id="dialog"></section></div>
- <div id="loading">${crest}<h1>Dominios · Alpha</h1><p>Comprobando sesión…</p></div>`;
+ <div id="loading">${crest}<h1>Caudillos · Alpha</h1><p>Comprobando sesión…</p></div>`;
 let world,
   game,
   w,
@@ -164,7 +166,7 @@ const production = productionPanel({
 const saveKey = () => "dominios-v1-" + accounts.player.user.toLowerCase();
 let mod;
 async function launch(civ, map, enemy, saved = null) {
-  if (!accounts.player || !$("#loading").hidden) return;
+  if (!accounts.player?.caudillo || !$("#loading").hidden) return;
   $("#loading p").textContent = "Preparando el campo de batalla…";
   $("#loading").hidden = false;
   try {
@@ -184,15 +186,12 @@ async function launch(civ, map, enemy, saved = null) {
   }
 }
 function start(civ = 0, map = 0, enemy = (civ + 1) % 5, saved = null) {
-  game = new Game(mod, civ, map, enemy);
+  game = saved
+    ? Game.restore(mod, saved)
+    : new Game(mod, civ, map, enemy, accounts.player.caudillo.skill);
+  game.caudillo = { ...accounts.player.caudillo };
   document.body.classList.remove("entry");
   w = game.w;
-  if (saved) {
-    w.fill(0);
-    w.set(saved.data);
-    const { aiTime, raid, round } = saved.ai;
-    Object.assign(game, { aiTime, raid, round });
-  }
   world.load(game);
   selected = [game.bases[0]];
   hover = 0;
@@ -203,6 +202,29 @@ function start(civ = 0, map = 0, enemy = (civ + 1) % 5, saved = null) {
   $("#speed").textContent = "1×";
   $("#pause").innerHTML = icon(Pause, 19);
   $("#faction h2").textContent = civs[civ][0];
+  $(".pennant").innerHTML = shield(civ, game.caudillo.emblem);
+  const pin = $("#leader-pin");
+  pin.innerHTML = shield(civ, game.caudillo.emblem);
+  pin.dataset.tip = game.caudillo.first + " " + game.caudillo.last + " · C";
+  pin.onclick = () => {
+    const leader = game.leader();
+    if (leader) select([leader]);
+  };
+  pin.hidden = true;
+  $("#faction").dataset.tip =
+    civs[civ][1] +
+    " · " +
+    skills[w[13]][0] +
+    " · Caudillo [C] · Nueva escaramuza";
+  if (saved && !w[13])
+    setTimeout(
+      () =>
+        notice(
+          "Partida de la primera Alpha. Tu caudillo participa en escaramuzas nuevas.",
+          5500,
+        ),
+      200,
+    );
   $("#region").innerHTML = icon(MapPin, 14) + maps[game.map][0];
   close();
   cancel();
@@ -249,7 +271,7 @@ function center(i) {
 function idle() {
   const list = game.all(0).filter((i) => w[i] === 1 && !w[i + 7] && !w[i + 22]);
   if (!list.length) {
-    notice("Todos los aldeanos están ocupados");
+    notice("Todos los peones están ocupados");
     return;
   }
   center(list[(list.indexOf(selected[0]) + 1) % list.length]);
@@ -273,11 +295,11 @@ function purchase(i, k, x, z) {
     notice(
       [
         "",
-        "Cola llena o avance de edad en curso",
+        "Cola llena o movilización en curso",
         "Recursos insuficientes",
         "Construye más casas o revisa el límite de 60",
         "No se puede construir aquí",
-        "Se necesita la Edad II",
+        "Se necesita la movilización",
       ][-result],
     );
     return;
@@ -299,12 +321,12 @@ const descriptions = [
   "Recoge recursos, construye y repara.",
   "Eficaz contra la caballería.",
   "Ataca desde lejos.",
-  "Caballería pesada. Requiere Edad II.",
-  "Entrena aldeanos y avanza de edad.",
+  "Caballería pesada. Requiere Movilización.",
+  "Entrena peones y moviliza tropas.",
   "Aumenta la población máxima en 8.",
-  "Entrena lanceros, arqueros y jinetes.",
+  "Entrena lanceros, fusileros y jinetes.",
   "Dispara a los enemigos cercanos.",
-  "Asigna un aldeano para cultivar.",
+  "Asigna un peón para cultivar.",
   "Fuente de alimento.",
   "Fuente de madera.",
   "Fuente de oro.",
@@ -321,7 +343,7 @@ function actions(i) {
     const label = n === 14 ? "Avanzar" : names[n];
     const tip =
       (build ? "Construir " : n === 14 ? "Avanzar a " : "Entrenar ") +
-      names[n] +
+      unitName(n, game.civs[0]) +
       " · " +
       game.cmd(4, n) +
       " s\n" +
@@ -342,7 +364,8 @@ function actions(i) {
           cancel();
           building = n;
           notice(
-            names[n] + " · Elige un lugar para construir · Esc para cancelar",
+            unitName(n, game.civs[0]) +
+              " · Elige un lugar para construir · Esc para cancelar",
             0,
           );
           play();
@@ -354,7 +377,10 @@ function actions(i) {
             dirty = "";
             update();
             play();
-            notice(names[n] + " · " + count + " en cola", 1200);
+            notice(
+              unitName(n, game.civs[0]) + " · " + count + " en cola",
+              1200,
+            );
           }
         } else purchase(i, n);
       },
@@ -380,7 +406,7 @@ function actions(i) {
         play();
       });
       if (k !== 1)
-        add("Asaltar", icon(Flag, 30), "Atacar la ciudadela enemiga", () =>
+        add("Asaltar", icon(Flag, 30), "Atacar la comandancia enemiga", () =>
           order(game.bases[1], 0, 0),
         );
     }
@@ -390,18 +416,18 @@ function actions(i) {
       add("Cuartel", icon(Castle, 30), "Seleccionar el cuartel · B", () => {
         const j = game.all(0).find((j) => w[j] === 7);
         if (j) center(j);
-        else notice("Selecciona un aldeano para construir un cuartel");
+        else notice("Selecciona un peón para construir un cuartel");
       });
     add("Ejército", icon(Swords, 31), "Seleccionar todo el ejército · G", army);
     add(
       "Inactivos",
       icon(UserRoundSearch, 29),
-      "Buscar un aldeano inactivo · I",
+      "Buscar un peón inactivo · I",
       idle,
     );
   }
   if (list.length < 5)
-    add("Ciudadela", icon(Home, 28), "Volver a la ciudadela · H", () =>
+    add("Comandancia", icon(Home, 28), "Volver a la comandancia · H", () =>
       center(game.bases[0]),
     );
   return list;
@@ -416,7 +442,7 @@ function update() {
   for (let r = 0; r < 4; r++) setText(stock[r], Math.floor(w[4 + r]));
   setText(stock[4], w[10] + " / " + Math.min(60, w[11]));
   setText($("time"), clock(w[1]));
-  setText($("#faction small"), w[9] === 1 ? "Edad I" : "Edad II");
+  setText($("#faction small"), w[9] === 1 ? "Milicias" : "Movilización");
   selected = selected.filter((i) => w[i]);
   const i = selected[0] || 0,
     k = i ? w[i] : 0,
@@ -438,8 +464,14 @@ function update() {
     const list = actions(i);
     hotkeys = list;
     const civ = game.civs[team],
-      n = k === 5 ? (civ === 4 ? 16 : civ) : icons[k];
-    const title = selected.length > 1 ? "Grupo · " + selected.length : names[k];
+      isLeader = k === 4 && selected.length === 1 && i === game.leader(team),
+      n = isLeader && !team ? 20 + game.caudillo.portrait : icons[k];
+    const title =
+      selected.length > 1
+        ? "Grupo · " + selected.length
+        : isLeader
+          ? "Caudillo"
+          : unitName(k, civ);
     const squad = $("#squad");
     squad.hidden = selected.length < 2;
     if (!squad.hidden) {
@@ -461,7 +493,15 @@ function update() {
     const info = $("#info");
     info.innerHTML = k
       ? `<div class="portrait">${tile(n)}</div><div class="details"><small>${team === 2 ? "Recurso" : civs[civ][0] + (team ? " · Rival" : "")}</small><h2>${title}</h2><div class="life"><span></span></div><div class="hp"></div></div>`
-      : `<div class="details"><small>Objetivo</small><h3>Destruye la ciudadela rival</h3><span>Selecciona una unidad para darle órdenes.</span></div>`;
+      : `<div class="details"><small>Objetivo</small><h3>Destruye la comandancia rival</h3><span>Selecciona una unidad para darle órdenes.</span></div>`;
+    if (isLeader) {
+      const leader = game.caudillo;
+      const title = team ? civs[civ][3] : leader.first + " " + leader.last;
+      $("#info h2").textContent = title;
+      $("#info h2").title = title;
+      if (!team)
+        $("#info small").textContent = "Caudillo · " + skills[w[13]][0];
+    }
     $("#commands").innerHTML = list
       .map(
         (a, j) =>
@@ -496,7 +536,10 @@ function update() {
           (w[i + 14] && w[i + 12]
             ? "  +" + w.slice(i + 14, i + 18).filter(Boolean).length
             : "")
-        : (k >= 9 ? mineIcon : healthIcon) + Math.ceil(a) + " / " + b;
+        : (k >= 9 ? mineIcon : healthIcon) +
+          Math.ceil(a) +
+          " / " +
+          Math.ceil(b);
     if ($(".hp").dataset.content !== hp) {
       $(".hp").dataset.content = hp;
       $(".hp").innerHTML = hp;
@@ -512,7 +555,15 @@ function bars() {
       healthBars.delete(i);
     }
   }
+  const pin = $("#leader-pin");
+  let found = false;
   for (const [i, o] of world.objects) {
+    if (w[i] === 4 && !w[i + 1] && w[14] === w[i + 19]) {
+      const pos = o.mesh.position;
+      const [x, y] = world.screen(pos.x, pos.y + o.h + 0.3, pos.z);
+      pin.style.transform = `translate(${x}px,${y - 6}px) translate(-50%,-100%)`;
+      found = true;
+    }
     const existing = healthBars.get(i);
     if (
       !w[i] ||
@@ -551,6 +602,7 @@ function bars() {
       clamp(w[i + 11] ? 1 - w[i + 11] / 8 : w[i + 4] / w[i + 5], 0, 1) +
       ")";
   }
+  pin.hidden = !found;
 }
 function chartBase() {
   miniBg = document.createElement("canvas");
@@ -862,12 +914,13 @@ function modal(title, id, body) {
   hover = 0;
   ui.inert = true;
   $("#veil").hidden = false;
+  $("#dialog").scrollTop = 0;
   $("#dialog").className = "panel " + id;
   $("#dialog").innerHTML =
     (!game || w[2]
       ? ""
       : '<button id="close" aria-label="Cerrar">' + icon(X) + "</button>") +
-    "<small>Dominios · Alpha</small><h1>" +
+    "<small>Caudillos · Alpha</small><h1>" +
     title +
     "</h1>" +
     body;
@@ -891,7 +944,7 @@ const accounts = playerAccounts({
   clock,
   snapshot,
   restore,
-  locked: () => !game,
+  locked: () => !game || !!w[2],
   lobby: () => configure(),
   notice,
 });
@@ -906,7 +959,7 @@ function menu() {
     "options",
     `
  <p>${maps[game.map][0]} · ${clock(w[1])}</p>
- ${ended ? "<p>" + (w[2] === 1 ? "Has destruido la ciudadela rival." : "Tu ciudadela ha caído.") + "</p>" : '<button id="resume" class="primary">' + icon(Play) + "Continuar</button>"}
+ ${ended ? "<p>" + (w[2] === 1 ? "Has destruido la comandancia rival." : "Tu comandancia ha caído.") + "</p>" : '<button id="resume" class="primary">' + icon(Play) + "Continuar</button>"}
  ${accounts?.render() ?? ""}
  <button id="new">${icon(Flag)}Nueva escaramuza</button>
  ${ended ? "" : '<button id="save">' + icon(Save) + "Guardar en este equipo</button>"}
@@ -956,62 +1009,57 @@ function guide() {
   modal(
     "Cómo jugar",
     "help",
-    `<p>Destruye la ciudadela roja y protege la tuya. Tu rival son los ${civs[game.civs[1]][0]}.</p>
+    `<p>Destruye la comandancia roja y protege la tuya. Rival de IA · ${civs[game.civs[1]][0]}.</p>
  <p>${icon(MousePointerClick)} Clic para seleccionar, arrastra para formar un grupo. Mayús añade unidades. Clic derecho para mover, recoger, construir o atacar.</p>
  <p>${icon(Move)} Lleva el ratón al borde del mapa o arrastra con el botón central. Usa la rueda para acercarte y el minimapa para viajar. También puedes usar WASD o las flechas.</p>
- <p>${icon(Pickaxe)} Envía aldeanos a una granja, frutales, bosque, oro o piedra. Asigna varios a una obra para acelerarla. Las casas aumentan tu límite hasta 60.</p>
- <p>${icon(Flag)} Selecciona la ciudadela o un cuartel y haz clic derecho para fijar el destino de las próximas unidades. Los aldeanos pueden ir a trabajar o reparar. Haz clic en un puesto para cancelarlo. Mayús + clic entrena hasta cinco.</p>
- <p>${icon(Swords)} Entrena soldados en el cuartel. Pulsa G para reunirlos y Asaltar para atacar. Avanza a la Edad II en la ciudadela para desbloquear jinetes.</p>
+ <p>${icon(Pickaxe)} Envía peones a una granja, frutales, bosque, oro o piedra. Asigna varios a una obra para acelerarla. Las casas aumentan tu límite hasta 60.</p>
+ <p>${icon(Flag)} Selecciona la comandancia o un cuartel y haz clic derecho para fijar el destino de las próximas unidades. Los peones pueden ir a trabajar o reparar. Haz clic en un puesto para cancelarlo. Mayús + clic entrena hasta cinco.</p>
+ <p>${icon(Swords)} Entrena soldados en el cuartel. Pulsa G para reunirlos y Asaltar para atacar. Completá la movilización en la comandancia para desbloquear jinetes.</p>
  <p>Interfaz · Usa − y + para cambiar el tamaño de los paneles. Pulsa 0 para restablecerlo.</p>
- <p>H · Ciudadela &nbsp; B · Cuartel &nbsp; I · Aldeano inactivo<br>Espacio · Pausa &nbsp; Esc · Cancelar o abrir menú</p>
+ <p>C · Caudillo &nbsp; H · Comandancia &nbsp; B · Cuartel &nbsp; I · Peón inactivo<br>Espacio · Pausa &nbsp; Esc · Cancelar o abrir menú</p>
  <button id="back" class="primary">Volver</button>`,
   );
   $("#back").onclick = menu;
 }
-function configure(
-  civ = game?.civs[0] ?? 0,
-  map = game?.map ?? 0,
-  enemy = game?.civs[1] ?? 1,
-) {
+function configure(map = game?.map ?? 0, enemy = game?.civs[1]) {
+  const leader = accounts.player.caudillo;
+  const edit = () =>
+    editLeader({ accounts, modal, tile, done: () => configure(map, enemy) });
+  if (!leader) return edit();
+  const civ = leader.faction;
+  if (enemy === undefined || enemy === civ) enemy = civ < 2 ? 2 : 0;
   let local;
   try {
     local = JSON.parse(localStorage.getItem(saveKey()));
   } catch {}
   const options = civs
-    .map(
-      ([label], i) =>
-        '<option value="' +
-        i +
-        '" ' +
-        (i === enemy ? "selected" : "") +
-        ">" +
-        label +
-        "</option>",
+    .map(([label], i) =>
+      i === civ
+        ? ""
+        : `<option value="${i}" ${i === enemy ? "selected" : ""}>${label}</option>`,
     )
     .join("");
   modal(
     "Nueva escaramuza",
     "setup",
     `
- <h3>Tu civilización</h3>
- <div class="choices civ">${civs.map(([name], i) => '<button class="' + (civ === i ? "active" : "") + '">' + tile(i === 4 ? 16 : i) + name + "</button>").join("")}</div>
- <p>${civs[civ][1]}</p>
- <h3>Campo de batalla</h3>
- <div class="choices maps">${maps.map(([name], i) => '<button class="' + (map === i ? "active" : "") + '">' + (i === 3 ? '<i class="tile lakes"></i>' : tile(17 + i)) + name + "</button>").join("")}</div>
- <p>${maps[map][1]}</p>
- <footer><label>Rival IA <select>${options}</select></label><button class="primary" id="start">${icon(Swords)}Comenzar</button></footer>
- ${game ? "<small>Al comenzar se reemplaza la partida actual.</small>" : `<div class="links"><button id="profile">Mi cuenta · ${accounts.player.user}</button>${accounts.player.saved ? '<button id="continue-cloud">Cargar de la nube</button>' : ""}${local ? '<button id="local">Cargar local</button>' : ""}</div>`}`,
+    <div class="commander">${tile(20 + leader.portrait)}${shield(civ, leader.emblem)}
+      <div><small>${civs[civ][0]}</small><h2 id="full-name"></h2><span>${skills[leader.skill][0]} · ${skills[leader.skill][1]}</span></div>
+      <button id="edit-leader">Editar caudillo</button>
+    </div>
+    <p>${civs[civ][1]}</p>
+    <h3>Campo de batalla</h3>
+    <div class="choices maps">${maps.map(([name], i) => `<button class="${map === i ? "active" : ""}" aria-pressed="${map === i}">${tile(16 + i)}${name}</button>`).join("")}</div>
+    <p>${maps[map][1]}</p>
+    <footer><label>Rival IA <select>${options}</select></label><button class="primary" id="start">${icon(Swords)}Comenzar</button></footer>
+    <small>Seleccioná a tu caudillo con C</small>
+    ${game ? "<p>Al comenzar se reemplaza la partida actual. Los cambios de facción y habilidad se aplican en partidas nuevas.</p>" : `<div class="links"><button id="profile">Mi cuenta · ${accounts.player.user}</button>${accounts.player.saved ? '<button id="continue-cloud">Cargar de la nube</button>' : ""}${local ? '<button id="local">Cargar local</button>' : ""}</div>`}`,
   );
-  document
-    .querySelectorAll(".civ button")
-    .forEach(
-      (el, i) =>
-        (el.onclick = () =>
-          configure(i, map, i === enemy ? (i + 1) % 5 : enemy)),
-    );
+  $("#full-name").textContent = leader.first + " " + leader.last;
+  $("#edit-leader").onclick = edit;
   document
     .querySelectorAll(".maps button")
-    .forEach((el, i) => (el.onclick = () => configure(civ, i, enemy)));
+    .forEach((el, i) => (el.onclick = () => configure(i, enemy)));
   $("select").onchange = (e) => (enemy = Number(e.target.value));
   if ($("#profile")) $("#profile").onclick = accounts.profile;
   if ($("#continue-cloud")) $("#continue-cloud").onclick = accounts.load;
@@ -1054,6 +1102,16 @@ window.onkeydown = (e) => {
   if (k === " ") {
     e.preventDefault();
     pause();
+  }
+  if (k === "c") {
+    const id = game.leader();
+    if (id) center(id);
+    else
+      notice(
+        w[13]
+          ? "Tu caudillo cayó en combate"
+          : "Esta partida es anterior a los caudillos",
+      );
   }
   if (k === "h") center(game.bases[0]);
   if (k === "b") {
@@ -1110,7 +1168,7 @@ function frame(t) {
       }
       for (const e of game.events) {
         if (e.raid) {
-          notice("¡El ejército rival marcha hacia tu ciudadela!", 5000);
+          notice("¡El ejército rival marcha hacia tu comandancia!", 5000);
           play(2);
         } else {
           world.effect(e);

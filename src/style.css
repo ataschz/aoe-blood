@@ -1,5 +1,5 @@
 :root {
-  --lakes: url("../art/lakes.png");
+  --pagos: url("../art/pagos.png");
   --ink: #131d22;
   --gold: #e5bc70;
   --light: #ffe3a1;
@@ -137,7 +137,7 @@ svg {
   overflow: hidden;
 }
 .tile.extra {
-  background-image: url("../art/realms.png");
+  background-image: var(--pagos);
   background-size: 200% 200%;
 }
 #faction {
@@ -851,11 +851,6 @@ kbd {
     display: none;
   }
 }
-.choices.maps .lakes {
-  background-image: var(--lakes);
-  background-size: cover;
-  background-position: center;
-}
 #controls #account {
   display: flex;
   padding: 0 12px;
@@ -1013,7 +1008,7 @@ kbd {
 .entry #veil {
   background:
     linear-gradient(90deg, #08151c44, #0b131947),
-    var(--lakes) center / cover;
+    var(--pagos) 0% 19% / max(200vw, 200vh) auto no-repeat;
 }
 .entry #dialog {
   background: linear-gradient(150deg, #23353bfa, #0a171dfa);
@@ -1415,4 +1410,341 @@ kbd {
   #alpha {
     top: 70px;
   }
+}
+
+.tile.actor {
+  background-image: url("../art/caudillos.png");
+}
+#dialog.roster {
+  width: min(792px, 94%);
+  padding: 26px 34px 16px;
+}
+#dialog.roster h1 {
+  margin-bottom: 5px;
+}
+.roster-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 26px;
+  margin-top: 22px;
+  text-align: left;
+}
+.bands,
+.faces,
+.personal {
+  display: grid;
+  gap: 8px;
+}
+.bands button,
+.commander {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 14px;
+}
+.bands button,
+.faces button,
+.emblems button,
+.commander {
+  background: #0d1b20aa;
+  border: 1px solid #af945353;
+  border-radius: 4px;
+}
+.bands button {
+  padding: 9px 14px;
+  font: 600 16px var(--display);
+}
+.bands em {
+  display: block;
+  color: #ecd6ac;
+  font:
+    500 16px "Alegreya Sans",
+    sans-serif;
+}
+.roster button[aria-pressed="true"] {
+  border-color: #f1c673;
+  background: #29544f;
+  box-shadow: 0 0 0 1px #e6b068;
+  color: #ffe9bd;
+}
+.shield {
+  width: 42px;
+}
+#allegiance {
+  padding: 23px;
+  border: 1px solid #957c4e7a;
+  background: linear-gradient(140deg, #54463342, #15232a55);
+  align-content: center;
+}
+#allegiance h2 {
+  margin-top: 5px;
+}
+#allegiance p {
+  margin: 4px 0 0;
+}
+#allegiance .specialties {
+  display: grid;
+  grid-template-columns: 60px auto;
+  gap: 11px 15px;
+  align-items: center;
+  font-size: 19px;
+  border-block: 1px solid #e8ba6e44;
+  padding: 16px 0;
+  margin: 16px 0;
+}
+.specialties small {
+  display: block;
+}
+.specialties .tile {
+  width: 60px;
+  height: 60px;
+  border: 1px solid #a68a59;
+  border-radius: 3px;
+}
+#dialog.roster #back-bands {
+  background: none;
+  border: none;
+  color: var(--gold);
+  font-size: 17px;
+  margin: 0;
+  padding: 5px;
+}
+#dialog.roster footer button:first-child {
+  min-width: 100px;
+  padding: 10px;
+  color: var(--light);
+}
+.likeness {
+  position: relative;
+  width: min(100%, 274px);
+  margin: 0 auto 15px;
+}
+.likeness .tile,
+.faces .tile {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 2px;
+}
+.likeness .tile {
+  border: 2px solid #ca9f5c;
+}
+.likeness .shield {
+  position: absolute;
+  bottom: -6px;
+  right: -4px;
+  width: 25%;
+  filter: drop-shadow(0 3px 4px #0008);
+}
+.faces {
+  grid-template-columns: repeat(4, 1fr);
+}
+.faces button {
+  padding: 3px;
+}
+.personal {
+  grid-template-columns: 1fr 1fr;
+}
+#leader-form label {
+  display: block;
+  min-width: 0;
+  color: #efd59f;
+}
+#leader-form input,
+#leader-form textarea,
+#dialog #leader-form select {
+  display: block;
+  margin: 5px 0 14px;
+  border: 1px solid #947948;
+  border-radius: 3px;
+  font:
+    500 18px "Alegreya Sans",
+    sans-serif;
+  padding: 10px 12px;
+  color: #fff4d8;
+  background: #0b1417;
+  user-select: text;
+  -webkit-user-select: text;
+  width: 100%;
+  resize: vertical;
+}
+#leader-form textarea {
+  min-height: 84px;
+}
+#leader-form input::placeholder,
+#leader-form textarea::placeholder {
+  color: #a7aea6;
+}
+#talent {
+  margin-top: -6px;
+  min-height: 48px;
+  color: #b8d7ce;
+}
+.emblems {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--light);
+}
+.emblems button {
+  padding: 6px;
+}
+#leader-form #account-status:empty {
+  display: none;
+}
+#dialog .commander {
+  padding: 10px 14px;
+  position: relative;
+}
+.commander .tile {
+  width: 88px;
+  height: 88px;
+  flex-shrink: 0;
+  border: 1px solid var(--edge);
+}
+.commander .shield {
+  position: absolute;
+  width: 34px;
+  bottom: 6px;
+  left: 77px;
+}
+.commander div {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.commander h2 {
+  margin: 4px 0;
+  font-size: 20px;
+}
+#edit-leader {
+  border: 1px solid var(--edge);
+  padding: 9px;
+  border-radius: 3px;
+  color: var(--light);
+}
+#dialog.setup footer select {
+  width: 218px;
+}
+#dialog.setup footer label {
+  white-space: nowrap;
+}
+#faction .shield {
+  position: relative;
+  width: 70%;
+}
+#faction h2 {
+  font-size: clamp(12px, 1.22vw, 18px);
+  max-width: 184px;
+}
+.details {
+  min-width: 0;
+}
+#info h2 {
+  font-size: clamp(12px, 1.25vw, 19px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#info small {
+  letter-spacing: 1px;
+}
+@media (max-width: 770px) {
+  #dialog.roster {
+    padding: 16px;
+  }
+  .roster-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    margin-top: 12px;
+  }
+  .bands button {
+    font-size: 14px;
+    padding: 6px 12px;
+  }
+  .bands .shield {
+    width: 32px;
+  }
+  .bands em {
+    font-size: 13px;
+  }
+  #allegiance {
+    padding: 12px;
+  }
+  #allegiance .specialties {
+    grid-template-columns: 40px auto;
+    gap: 4px 12px;
+    margin: 8px 0;
+    padding: 6px 0;
+  }
+  .specialties .tile {
+    width: 40px;
+    height: 40px;
+  }
+  #leader-form .roster-grid section:first-child {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .likeness {
+    width: 30%;
+    margin: 0;
+  }
+  .faces {
+    width: 70%;
+    gap: 4px;
+  }
+  .emblems {
+    gap: 4px;
+  }
+  .emblems .shield {
+    width: 30px;
+  }
+  #dialog .commander {
+    flex-wrap: wrap;
+  }
+  .commander h2 {
+    font-size: 16px;
+  }
+  .commander small {
+    letter-spacing: 0;
+  }
+  #edit-leader {
+    width: 100%;
+  }
+  #dialog.setup footer {
+    flex-wrap: wrap;
+  }
+  #dialog.setup footer label {
+    width: 100%;
+    justify-content: center;
+  }
+  #dialog.setup footer select {
+    width: 75%;
+  }
+  #faction h2 {
+    max-width: 110px;
+    line-height: 1.04;
+  }
+  #faction small {
+    font-size: 10px;
+  }
+  #dialog.roster h1 {
+    font-size: 24px;
+  }
+  #dialog.roster footer {
+    flex-wrap: nowrap;
+  }
+}
+#leader-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: auto;
+  filter: drop-shadow(0 1px 2px #1c1917);
+}
+#leader-pin .shield {
+  width: 24px;
+}
+#leader-pin:hover .shield {
+  filter: brightness(1.3);
 }

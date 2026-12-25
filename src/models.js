@@ -92,7 +92,6 @@ const ivory = 0xffe6b1,
   wood = 0x734227,
   oak = 0xad6836,
   dark = 0x372535,
-  teal = 0x038e96,
   azure = 0x17537a,
   clay = 0xc76639;
 export const banners = [0x009995, 0xc3362c];
@@ -126,70 +125,6 @@ function flag(b, x, y, z, team, scale = 1) {
     0.785,
   );
 }
-function dome(b, x, y, z, r, c, flat = false) {
-  const h = flat ? 0.72 : 1.12;
-  const rings = [
-    [0.88, 0],
-    [1, 0.23],
-    [0.98, 0.49],
-    [0.84, 0.71],
-    [0.52, 0.93],
-    [0.25, 1.04],
-    [0.04, 1.19],
-  ];
-  for (let i = 1; i < rings.length; i++) {
-    const [a, u] = rings[i - 1],
-      [d, v] = rings[i];
-    b.cyl(
-      c,
-      x,
-      y + ((u + v) * r * h) / 2,
-      z,
-      r * a,
-      (v - u) * r * h,
-      d / a,
-      24,
-    );
-    for (let n = 0; n < 12; n++) {
-      const f = (n * pi) / 6,
-        dx = Math.sin(f) * r,
-        dz = Math.cos(f) * r;
-      b.beam(
-        i === 1 ? gold : trim,
-        [x + a * dx, y + u * r * h, z + a * dz],
-        [x + d * dx, y + v * r * h, z + d * dz],
-        0.018 * r,
-      );
-    }
-  }
-  b.cyl(gold, x, y + 1.2 * r * h, z, 0.115 * r, 0.27 * r, 0.28);
-  b.oval(gold, x, y + 1.37 * r * h, z, 0.084 * r, 0.095 * r, 0.084 * r);
-  b.cyl(trim, x, y + 1.52 * r * h, z, 0.048 * r, 0.25 * r, 0);
-}
-function tower(b, x, z, h, c) {
-  b.cyl(cream, x, h * 0.45, z, 0.34, h * 0.9, 0.71, 12);
-  for (const [f, r, d, color] of [
-    [0.08, 0.38, 0.38, ivory],
-    [0.47, 0.31, 0.16, c],
-    [0.52, 0.31, 0.06, trim],
-    [0.74, 0.34, 0.12, azure],
-    [0.79, 0.44, 0.17, cream],
-    [0.81, 0.46, 0.075, trim],
-    [0.91, 0.22, 0.85, ivory],
-    [1, 0.29, 0.12, c],
-  ])
-    b.cyl(color, x, f * h, z, r, d, 1, 12);
-  for (let i = 0; i < 8; i++)
-    b.cyl(
-      dark,
-      x + 0.21 * Math.sin((i * pi) / 4),
-      h * 0.91,
-      z + 0.21 * Math.cos((i * pi) / 4),
-      0.043,
-      0.39,
-    );
-  dome(b, x, h * 1.02, z, 0.29, c);
-}
 function arch(b, x, y, z, r, depth = 0) {
   for (const [scale, c, offset] of [
     [1.24, trim, 0],
@@ -211,257 +146,149 @@ function arch(b, x, y, z, r, depth = 0) {
   }
   b.box(oak, x, y + 0.53 * r, z + 0.068, r * 0.068, r * 1.4, 0.035);
 }
-function roof(b, x, y, z, w, d, h, c, style) {
-  const asian = style === 2;
-  for (let side of [-1, 1]) {
+const plaster = 0xffecc9;
+const trims = [0x213f62, 0x356985, 0x952b24, 0xb44c30, 0x872830];
+
+function roof(b, x, y, z, w, d, h, c) {
+  for (const side of [-1, 1]) {
     const l = [x - w, y, z + side * d],
       r = [x + w, y, z + side * d],
-      a = [x - w * (asian ? 0.65 : 1), y + h, z],
-      m = [x + w * (asian ? 0.65 : 1), y + h, z];
+      a = [x - w, y + h, z],
+      m = [x + w, y + h, z];
     b.tri(c, a, l, r);
     b.tri(c, a, r, m);
-    b.beam(asian ? gold : wood, l, r, 0.115);
-    if (asian) {
-      b.tri(
-        c,
-        [x + side * w, y, z - d],
-        [x + side * w, y, z + d],
-        [x + side * w * 0.65, y + h, z],
-      );
-      for (const f of [-1, 1])
-        b.beam(
-          gold,
-          [x + f * w, y, z + side * d],
-          [x + f * (w + 0.18), y + 0.24, z + side * (d + 0.1)],
-          0.1,
-        );
-    } else
-      b.tri(
-        oak,
-        [x + side * w, y, z - d],
-        [x + side * w, y, z + d],
-        [x + side * w, y + h, z],
-      );
-    for (let n = 0; n <= 12; n++) {
-      const t = n / 6 - 1;
-      b.beam(
-        n % 3 === 0 ? wood : c,
-        [x + t * w, y, z + side * d],
-        [x + t * w * (asian ? 0.65 : 1), y + h, z],
-        0.05,
-      );
+    b.beam(wood, l, r, 0.11);
+    b.tri(
+      cream,
+      [x + side * w, y, z - d],
+      [x + side * w, y, z + d],
+      [x + side * w, y + h, z],
+    );
+    const rows = Math.ceil(w * 11);
+    for (let n = 0; n <= rows; n++) {
+      const u = x + w * ((2 * n) / rows - 1);
+      b.beam(n % 4 === 0 ? oak : c, [u, y, z + side * d], [u, y + h, z], 0.07);
     }
   }
-  b.box(
-    asian ? gold : wood,
-    x,
-    y + h,
-    z,
-    2 * w * (asian ? 0.7 : 1),
-    0.115,
-    0.125,
-  );
+  b.box(c, x, y + h, z, 2 * w + 0.12, 0.14, 0.14);
 }
-function palace(b, civ, team) {
-  const c = [teal, 0x446685, 0xba3a21, 0x96432f, wood][civ],
-    wall = [ivory, 0xe6d6b8, 0xa83124, 0xcc7651, oak][civ];
-  for (let i = 0; i < 3; i++)
-    b.box(
-      i === 2 ? ivory : cream,
-      0,
-      0.1 + i * 0.14,
-      0,
-      5.25 - 0.23 * i,
-      0.21,
-      4.42 - 0.23 * i,
-    );
-  for (let i = 0; i < 4; i++)
-    b.box(
-      ivory,
-      0,
-      0.06 + i * 0.098,
-      2.52 - i * 0.18,
-      2.2 - i * 0.09,
-      0.13,
-      0.24,
-    );
-  b.box(wall, 0, 1.13, 0, 4.6, 1.48, 3.8);
-  for (const y of [0.51, 1.68, 1.88])
-    b.box(y === 1.68 ? c : cream, 0, y, 0, 4.75, 0.14, 3.92);
-  for (let i = -3; i <= 3; i++) arch(b, i * 0.65, 0.75, 1.926, 0.205);
-  for (const s of [-1, 1]) {
-    for (let n = -2; n <= 2; n++) {
-      b.box(dark, s * 2.31, 1.11, n * 0.69, 0.065, 0.63, 0.32);
-      b.box(cream, s * 2.35, 0.76, n * 0.69, 0.1, 0.11, 0.44);
+function commandPost(b, civ, team) {
+  const trim = trims[civ];
+  b.box(cream, 0, 0.14, 0, 5.25, 0.28, 3.98);
+  b.box(plaster, 0, 1.08, -0.14, 4.94, 1.9, 3.16);
+  b.box(trim, 0, 0.39, -0.14, 5, 0.22, 3.22);
+  for (const side of [-1, 1]) {
+    for (let j = -2; j <= 2; j++) {
+      const x = j * 0.96;
+      arch(b, x, 0.35, side === 1 ? 1.45 : -1.84, 0.39);
+      b.box(plaster, x - 0.48, 1, side * 1.83, 0.14, 1.9, 0.18);
     }
-    for (const z of [-1.64, 1.64]) {
-      const x = s * 2.03;
-      if ((civ < 2 && z < 0) || civ === 1) {
-        tower(b, x, z, civ === 1 ? 4.05 : 4.78, c);
-        continue;
-      }
-      b.box(wall, x, 1.42, z, 0.88, 2.04, 0.89);
-      b.box(c, x, 2.26, z, 0.96, 0.2, 0.96);
-      b.box(cream, x, 2.44, z, 1, 0.14, 1);
-      arch(b, x, 1.42, z + 0.45, 0.235);
-      if (civ === 2 || civ === 4)
-        roof(b, x, 2.5, z, 0.66, 0.68, 0.62, civ === 2 ? gold : dark, civ);
-      else dome(b, x, 2.5, z, 0.45, c, civ === 3);
+    for (let z = -1; z <= 1; z++) {
+      b.box(dark, side * 2.48, 1.16, z, 0.04, 0.81, 0.45);
+      b.box(trim, side * 2.5, 1.55, z, 0.08, 0.13, 0.61);
     }
-    b.box(banners[team], s * 1.29, 1.56, 2.006, 0.4, 1.12, 0.038);
-    b.box(trim, s * 1.29, 1.57, 2.04, 0.19, 0.19, 0.04, 0, 0, 0.785);
+    b.box(plaster, 2.4, 1, side * 1.83, 0.14, 1.9, 0.18);
+    b.box(cream, 0, 1.86, side * 1.83, 5.22, 0.21, 0.23);
+    b.box(banners[team], side * 1.44, 1.43, 1.94, 0.39, 0.94, 0.045);
   }
-  if (civ === 2 || civ === 4) {
-    const tiles = civ === 2 ? 0xe29222 : 0x493733;
-    roof(b, 0, 2, 0, 2.59, 2.25, civ === 4 ? 2.36 : 1.14, tiles, civ);
-    if (civ === 2) {
-      b.box(c, 0, 3.21, 0, 2.78, 1.23, 1.88);
-      for (let i = -2; i <= 2; i++)
-        b.box(trim, i * 0.53, 3.39, 0.96, 0.11, 0.67, 0.09);
-      roof(b, 0, 3.8, 0, 1.96, 1.44, 0.95, tiles, civ);
-    }
-  } else {
-    b.box(wall, 0, 2.32, -0.23, 3.01, 0.94, 2.83);
-    b.box(c, 0, 2.79, -0.23, 3.1, 0.19, 2.93);
-    b.cyl(cream, 0, 3.07, -0.23, 1.42, 0.51, 1, 24);
-    for (let i = 0; i < 24; i++) {
-      const f = (i * pi) / 12;
-      b.box(
-        i % 2 ? azure : c,
-        1.41 * Math.sin(f),
-        3.08,
-        -0.23 + 1.41 * Math.cos(f),
-        0.17,
-        0.33,
-        0.06,
-        0,
-        f,
-      );
-    }
-    b.cyl(gold, 0, 3.34, -0.23, 1.52, 0.12, 1, 24);
-    dome(b, 0, 3.37, -0.23, 1.5, civ === 3 ? 0x725e54 : c, civ !== 0);
+  roof(b, 0, 2, 0, 2.75, 2.13, 0.91, clay);
+  b.box(plaster, 0, 2.97, 0, 1.28, 1.75, 1.26);
+  for (let i = 0; i < 4; i++) {
+    const a = (i * pi) / 2;
+    b.box(
+      dark,
+      0.64 * Math.sin(a),
+      3.32,
+      0.64 * Math.cos(a),
+      0.58,
+      0.74,
+      0.06,
+      0,
+      a,
+    );
   }
-  b.box(cream, 0, 1.62, 1.93, 1.95, 2.44, 0.58);
-  b.box(c, 0, 1.61, 2.235, 1.77, 2.35, 0.05);
-  b.box(trim, 0, 2.85, 1.96, 2.11, 0.12, 0.74);
-  arch(b, 0, 0.56, 2.28, 0.65);
-  for (let i = -3; i <= 3; i++)
-    b.box(trim, i * 0.22, 2.63, 2.28, 0.11, 0.11, 0.06, 0, 0, 0.785);
-  flag(b, -2.14, 2.37, 1.65, team, 1.22);
+  for (let y of [2.91, 3.8]) b.box(cream, 0, y, 0, 1.49, 0.14, 1.49);
+  b.cyl(clay, 0, 4.1, 0, 1.11, 0.59, 0.14, 4);
+  b.cyl(gold, 0, 4.51, 0, 0.08, 0.37);
+  flag(b, -1.7, 2.59, 0.18, team, 1.07);
 }
 function house(b, k, civ, team) {
-  const tall = k === 8,
-    big = k === 7,
-    r = tall ? 0.76 : big ? 1.56 : 1.08,
-    h = tall ? 3.5 : big ? 1.92 : 1.43;
-  const wall = [0xedc892, 0xe9d4b5, 0xd39871, 0xce7f59, 0xab724c][civ];
-  b.box(cream, 0, 0.12, 0, 2 * r + 0.14, 0.26, r * 1.72 + 0.18);
-  b.box(wall, 0, h / 2, 0, 2 * r, h, r * 1.72);
-  for (let s of [-1, 1]) {
-    b.box(wood, s * r * 0.91, h * 0.5, r * 0.86, 0.11, h, 0.12);
-    b.box(dark, s * r, h * 0.58, 0, 0.07, 0.45, 0.32);
-    if (!tall) b.box(dark, s * r * 0.66, h * 0.56, r * 0.861, 0.32, 0.41, 0.05);
-  }
-  b.box(wood, 0, h - 0.06, 0, r * 2 + 0.16, 0.17, r * 1.72 + 0.15);
-  if (!tall) arch(b, 0, 0.21, r * 0.86, big ? 0.54 : 0.36);
-  if (civ === 2 || civ === 3 || civ === 4 || (!tall && !big && civ === 1)) {
-    roof(
-      b,
-      0,
-      h,
-      0,
-      r + 0.23,
-      r * 0.86 + 0.22,
-      civ === 4 ? 1.32 : 0.76,
-      civ === 4 ? 0x57433b : clay,
-      civ,
-    );
-  } else {
-    b.box(cream, 0, h + 0.1, 0, 2 * r + 0.21, 0.16, r * 1.72 + 0.22);
-    for (let s of [-1, 1])
-      for (let i = -2; i <= 2; i++) {
-        b.box(wall, i * r * 0.45, h + 0.29, s * r * 0.84, r * 0.26, 0.27, 0.21);
-        b.box(wall, s * r, h + 0.29, i * r * 0.38, 0.21, 0.27, r * 0.23);
-      }
-    if (!tall) b.box(wall, -0.33, h + 0.37, -0.13, r * 0.93, 0.64, r);
-  }
-  if (tall) {
-    b.box(cream, 0, h - 0.52, 0, r * 2 + 0.26, 0.12, 1.54);
-    for (const s of [-1, 1])
-      b.box(dark, s * 0.32, h - 1, 0.66, 0.14, 0.53, 0.06);
-  } else if (big) {
-    for (let s of [-1, 1]) {
-      b.box(banners[team], s * r * 0.69, 1.29, r * 0.9, 0.41, 0.99, 0.08);
-      b.box(trim, s * r * 0.69, 1.32, r * 0.94, 0.22, 0.22, 0.06, 0, 0, 0.785);
-      for (let i = 0; i < 4; i++)
+  const big = k === 7,
+    w = big ? 1.72 : 1.13,
+    d = big ? 1.34 : 0.98;
+  if (k === 8) {
+    for (const s of [-1, 1]) {
+      for (const t of [-1, 1]) {
+        b.beam(wood, [s * 0.73, 0, t * 0.73], [s * 0.55, 3.9, t * 0.55], 0.15);
+        b.beam(
+          oak,
+          [s * 0.68, 0.48, t * 0.68],
+          [-s * 0.59, 2.62, t * 0.59],
+          0.093,
+        );
         b.beam(
           wood,
-          [s * (r + 0.18), 0, 0.22 + i * 0.25],
-          [s * (r + 0.42), 2, 0.33 + i * 0.25],
-          0.055,
+          [s * 0.68, 0.48, t * 0.68],
+          [s * 0.59, 2.62, -t * 0.59],
+          0.093,
         );
-    }
-  } else {
-    for (let i = 0; i < 7; i++)
-      b.box(
-        i % 2 ? ivory : banners[team],
-        (i - 3) * 0.255,
-        1.12,
-        r * 0.86 + 0.4,
-        0.258,
-        0.066,
-        0.95,
-        0.32,
-      );
-    for (const s of [-1, 1])
-      b.cyl(wood, s * 0.83, 0.52, r * 0.86 + 0.81, 0.04, 1.04);
-  }
-  if (big || tall) flag(b, 0.55 * r, h + 0.22, 0.25, team, 1.11);
-  for (let i = 0; i < 3; i++) {
-    const x = -r + i * 0.24;
-    b.cyl(i === 1 ? clay : oak, x, 0.21, r + 0.36, 0.15, 0.41, 0.92);
-    b.cyl(dark, x, 0.35, r + 0.36, 0.154, 0.038);
-  }
-}
-export function palm(b, x, y, z, s) {
-  const h = s * 2.55,
-    lean = 0.44 * s;
-  for (let i = 0; i < 10; i++)
-    b.cyl(
-      i % 2 ? oak : wood,
-      x + (lean * i) / 10,
-      y + (h * (i + 0.48)) / 10,
-      z,
-      0.135 * s,
-      h * 0.115,
-      0.79,
-      7,
-      0,
-      -0.17,
-    );
-  for (let i = 0; i < 13; i++) {
-    const f = i * 2.4,
-      dx = Math.cos(f) * s,
-      dz = Math.sin(f) * s,
-      L = 0.9 + b.rand() * 0.69,
-      drop = i % 2 ? 0.24 : 0.91;
-    const p = (u, w) => [
-      x + lean + dx * u * L - dz * w,
-      y +
-        h +
-        s * (Math.sin(u * 2.9) * 0.54 - drop * u * u - Math.abs(w) * 0.55),
-      z + dz * u * L + dx * w,
-    ];
-    const c = [0x799439, 0x507830, 0x9ca634, 0x416932, 0x69862c][i % 5];
-    for (let j = 0; j < 7; j++) {
-      const u = j / 7,
-        t = u + 1 / 7,
-        w = 0.195 * Math.sin(0.31 + u * 2.6);
-      for (let side of [-1, 1]) {
-        b.tri(c, p(u, 0), p(t, 0), p(t + 0.06, w * side));
-        b.tri(c, p(u, 0), p(t + 0.06, w * side), p(u + 0.07, w * side));
       }
+      b.box(oak, 0, 3.12, s * 0.64, 1.43, 0.28, 0.1);
+      b.box(wood, s * 0.64, 3.12, 0, 0.1, 0.28, 1.43);
     }
+    b.box(wood, 0, 2.72, 0, 1.72, 0.19, 1.72);
+    roof(b, 0, 3.83, 0, 1, 1, 0.62, 0xc79955);
+    flag(b, 0.55, 4, 0, team, 0.8);
+    return;
+  }
+  const h = big ? 1.63 : 1.28;
+  b.box(big ? plaster : cream, 0, h / 2, -0.12, w * 1.91, h, d * 1.56);
+  b.box(trims[civ], 0, 0.16, -0.12, w * 1.93, 0.19, d * 1.58);
+  for (let i = big ? -1 : 0; i <= (big ? 1 : 0); i++) {
+    b.box(
+      wood,
+      i * 1.04,
+      h * 0.39,
+      d * 0.78 - 0.11,
+      big ? 0.84 : 0.54,
+      h * 0.78,
+      0.065,
+    );
+    b.box(
+      dark,
+      i * 1.04,
+      h * 0.42,
+      d * 0.78 - 0.07,
+      big ? 0.69 : 0.38,
+      h * 0.61,
+      0.02,
+    );
+  }
+  for (let s of [-1, 1]) {
+    b.cyl(wood, s * w * 0.86, h * 0.5, d, 0.074, h);
+    b.box(dark, s * w * 0.963, 0.86, 0, 0.04, 0.46, 0.49);
+    if (big) {
+      b.box(oak, s * 1.31, 0.48, d + 0.25, 0.82, 0.08, 0.07);
+      for (let x of [0.91, 1.65])
+        b.cyl(wood, s * x, 0.32, d + 0.25, 0.06, 0.64);
+    } else b.box(wood, s * 0.71, 0.76, d * 0.78 - 0.1, 0.32, 0.41, 0.09);
+  }
+  roof(
+    b,
+    0,
+    h,
+    0,
+    w + 0.12,
+    d + 0.19,
+    0.73,
+    !big || civ === 4 ? 0xbb853d : clay,
+  );
+  if (big) flag(b, 0.82, h + 0.47, 0, team, 0.87);
+  else b.box(cream, -0.63, 1.63, -0.44, 0.32, 1.16, 0.33);
+  for (let i = 0; i < 2; i++) {
+    const x = -w + i * 0.3;
+    b.cyl(oak, x, 0.21, d + 0.48, 0.16, 0.41, 0.92);
+    b.cyl(dark, x, 0.35, d + 0.48, 0.16, 0.036);
   }
 }
 export function tree(b, x, y, z, s, kind = 1) {
@@ -482,7 +309,7 @@ export function tree(b, x, y, z, s, kind = 1) {
         8,
       );
       b.cyl(
-        0xe4eef4,
+        0x54672c,
         x,
         y + (1.21 + i * 0.62) * s,
         z,
@@ -541,8 +368,7 @@ function resource(b, k, map) {
       const x = Math.cos(a * 2.4) * 1.13,
         z = Math.sin(a * 2.4) * 1.14,
         s = 0.78 + b.rand() * 0.49;
-      if (map === 0 && a < 3) palm(b, x, 0, z, s);
-      else tree(b, x, 0, z, s, map === 2 ? 2 : 1);
+      tree(b, x, 0, z, s, map === 0 && a < 3 ? 0 : 1);
     }
     for (let i = 0; i < 4; i++)
       b.cyl(oak, -0.37 + i * 0.28, 0.14, 1.42, 0.15, 1.05, 1, 8, pi / 2);
@@ -591,7 +417,7 @@ function soldier(b, k, team, civ) {
     steel = 0x94a7ae,
     mount = k === 4,
     worker = k === 1,
-    archer = k === 3;
+    fusilier = k === 3;
   const y = mount ? 0.68 : 0;
   if (mount) {
     b.oval(oak, 0, 0.75, 0, 0.34, 0.39, 0.79);
@@ -606,41 +432,48 @@ function soldier(b, k, team, civ) {
     b.cyl(dark, s * 0.106, y + 0.23, 0, 0.085, 0.45, 1, 7);
     b.cyl(wood, s * 0.11, y + 0.085, 0.04, 0.099, 0.15);
     b.beam(
-      worker ? skin : steel,
+      worker ? skin : c,
       [s * 0.22, y + 0.78, 0],
       [s * 0.31, y + 0.51, 0.16],
       0.136,
     );
   }
-  b.cyl(c, 0, y + 0.49, 0, 0.26, 0.38, 0.72, 9);
-  b.cyl(worker ? ivory : steel, 0, y + 0.72, 0, 0.191, 0.31, 1.22, 8);
-  b.cyl(wood, 0, y + 0.58, 0, 0.22, 0.073);
+  const coat = worker ? ivory : trims[civ];
+  b.cyl(coat, 0, y + 0.49, 0, 0.24, 0.39, 0.81, 9);
+  b.cyl(c, 0, y + 0.73, 0, 0.246, 0.32, 0.97, 9);
+  if (!worker && !fusilier) {
+    b.cyl(coat, 0, y + 0.66, -0.02, 0.37, 0.45, 0.5, 9);
+    b.cyl(c, 0, y + 0.51, -0.02, 0.35, 0.08, 0.94, 9);
+  }
+  b.cyl(wood, 0, y + 0.54, 0, 0.241, 0.077);
   b.oval(skin, 0, y + 0.98, 0, 0.176, 0.21, 0.176);
-  b.oval(wood, 0, y + 0.933, 0.105, 0.15, 0.14, 0.11);
+  b.oval(wood, 0, y + 0.932, 0.105, 0.147, 0.084, 0.093);
+  b.cyl(coat, 0, y + 0.84, 0, 0.214, 0.08);
+  const cap = worker ? 0xc19454 : dark;
   b.cyl(
-    worker ? ivory : archer ? c : steel,
+    cap,
     0,
-    y + 1.116,
+    y + 1.174,
     0,
-    0.208,
-    0.22,
-    worker ? 0.75 : 0.22,
-    9,
+    0.182,
+    fusilier ? 0.36 : 0.225,
+    fusilier ? 1.15 : 0.86,
+    10,
   );
-  b.cyl(worker ? c : gold, 0, y + 1.026, 0, 0.219, 0.061);
-  if (civ === 2) b.cyl(oak, 0, y + 1.16, 0, 0.32, 0.21, 0, 10);
-  if (!worker) {
-    b.box(c, 0, y + 0.58, -0.2, 0.43, 0.69, 0.085, -0.26);
-    if (!archer) {
-      b.cyl(c, -0.29, y + 0.56, 0.22, 0.291, 0.09, 1, 12, pi * 0.49);
-      b.cyl(trim, -0.29, y + 0.56, 0.275, 0.123, 0.039, 1, 10, pi * 0.49);
-      b.cyl(wood, 0.326, y + 0.87, 0.21, 0.031, 1.62, 1, 6, 0.16);
-      b.cyl(steel, 0.326, y + 1.74, 0.355, 0.072, 0.247, 0, 6, 0.16);
-      b.box(c, 0.416, y + 1.5, 0.315, 0.24, 0.18, 0.04);
-    } else {
-      b.beam(wood, [-0.3, y + 0.21, 0.26], [-0.3, y + 0.68, 0.49], 0.05);
-      b.beam(wood, [-0.3, y + 0.68, 0.49], [-0.3, y + 1.16, 0.26], 0.05);
-    }
+  b.cyl(cap, 0, y + 1.094, 0, fusilier ? 0.22 : 0.334, 0.047, 1, 12);
+  b.cyl(c, 0, y + 1.14, 0, 0.194, 0.063);
+  if (fusilier) {
+    b.oval(gold, 0, y + 1.24, 0.194, 0.046, 0.069, 0.025);
+    b.beam(wood, [-0.22, y + 0.56, 0.15], [0.39, y + 0.78, 0.72], 0.095);
+    b.beam(steel, [0.34, y + 0.76, 0.67], [0.8, y + 0.93, 1.1], 0.058);
+    b.beam(cream, [-0.18, y + 0.8, 0.21], [0.13, y + 0.55, 0.22], 0.049);
+  } else if (mount) {
+    b.beam(steel, [0.29, y + 0.56, 0.21], [0.47, y + 1.13, 0.72], 0.058);
+    b.oval(gold, 0.31, y + 0.61, 0.26, 0.092, 0.084, 0.05);
+  } else if (!worker) {
+    b.cyl(wood, 0.326, y + 0.87, 0.21, 0.031, 1.62, 1, 6, 0.16);
+    b.cyl(steel, 0.326, y + 1.74, 0.355, 0.072, 0.247, 0, 6, 0.16);
+    b.box(c, 0.416, y + 1.5, 0.315, 0.24, 0.18, 0.04);
   } else {
     b.box(wood, 0.32, 0.73, 0.17, 0.047, 0.89, 0.047);
     b.box(steel, 0.37, 1.14, 0.17, 0.27, 0.146, 0.069);
@@ -649,7 +482,7 @@ function soldier(b, k, team, civ) {
 export function model(k, civ, team, map, seed) {
   const b = new Batch(seed);
   if (k <= 4) soldier(b, k, team, civ);
-  else if (k === 5) palace(b, civ, team);
+  else if (k === 5) commandPost(b, civ, team);
   else if (k < 9) house(b, k, civ, team);
   else resource(b, k, map);
   return b.mesh();

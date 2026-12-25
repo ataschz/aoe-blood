@@ -254,6 +254,26 @@ class Routes {
   }
 }
 export class Game {
+  static restore(module, { civ, map, enemy, data, ai }) {
+    if (
+      !Array.isArray(data) ||
+      data.length !== 8192 ||
+      !Number.isInteger(data[0]) ||
+      data[0] > 6000 ||
+      !skills[data[13]]
+    )
+      throw new Error("Partida incompatible");
+    const game = new Game(module, civ, map, enemy);
+    game.w.set(data);
+    // Initial rosters can differ between releases. Resolve entity IDs from the save.
+    game.bases = [0, 1].map((team) =>
+      game.all(team).find((i) => game.w[i] === 5),
+    );
+    if (!game.bases.every(Boolean)) throw new Error("Falta una comandancia");
+    const { aiTime, raid, round } = ai;
+    Object.assign(game, { aiTime, raid, round });
+    return game;
+  }
   constructor(module, civ = 0, map = 0, enemy = (civ + 1) % 5, skill = 0) {
     const engine = new WebAssembly.Instance(module).exports;
     const ptr = engine.memory.grow(1) * 65536;

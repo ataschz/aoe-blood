@@ -31,7 +31,13 @@ export function playerAccounts({
     busy = false;
   function setPlayer(data) {
     player = data?.user
-      ? { user: data.user, saved: data.saved, revision: data.revision }
+      ? {
+          user: data.user,
+          saved: data.saved,
+          revision: data.revision,
+          caudillo: data.caudillo,
+          caudilloRevision: data.caudilloRevision,
+        }
       : null;
     badge.querySelector("span").textContent = player?.user ?? "Cuenta";
     badge.dataset.tip = player
@@ -40,7 +46,7 @@ export function playerAccounts({
     badge.setAttribute("aria-label", badge.dataset.tip);
     badge.classList.toggle("connected", !!player);
   }
-  async function request(action, body = {}) {
+  async function request(action, body = {}, refresh = true) {
     let response, result;
     try {
       response = await fetch("/api/dominios/" + action, {
@@ -64,7 +70,7 @@ export function playerAccounts({
     if (!response.ok)
       throw new Error(result.error || "No se pudo completar la operación.");
     if (!result.user && player) location.reload();
-    setPlayer(result);
+    if (refresh) setPlayer(result);
     return result;
   }
   function message(text) {
@@ -109,7 +115,7 @@ export function playerAccounts({
     show(
       title,
       `
-      <p>${remove ? "Se eliminarán tu cuenta y tu partida en la nube. Esta acción es permanente." : recover ? "Introduce el código que guardaste al crear tu cuenta. Se cerrarán las sesiones anteriores." : "Necesitas una cuenta para jugar. Guarda tu partida y continúa en otro dispositivo."}</p>
+      <p>${remove ? "Se eliminarán tu cuenta, tu caudillo y tu partida en la nube. Esta acción es permanente." : recover ? "Introduce el código que guardaste al crear tu cuenta. Se cerrarán las sesiones anteriores." : "Necesitas una cuenta para jugar. Guarda tu partida y continúa en otro dispositivo."}</p>
       <form id="player-form">
        ${remove ? "" : '<label>Nombre de jugador<input name="name" autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" autocapitalize="off" spellcheck="false" placeholder="3–20 letras sin tildes, números o _"></label>'}
        ${recover ? '<label>Código de recuperación<input name="code" autocomplete="off" required maxlength="45" spellcheck="false" autocapitalize="off"></label>' : ""}
@@ -219,16 +225,16 @@ export function playerAccounts({
       `
       <h3 id="player-name"></h3>
       <div class="save-slot">${icon(Cloud, 24)}<div><small>Partida en la nube</small><p>${saved ? civs[saved.civ][0] + " · " + maps[saved.map][0] + " · " + clock(saved.seconds) : "Todavía no hay una partida guardada."}</p></div></div>
-      ${saved ? '<button class="primary" id="cloud-load">Cargar partida</button>' : ""}
+      ${saved && player.caudillo ? '<button class="primary" id="cloud-load">Cargar partida</button>' : ""}
       ${canSave() ? '<button id="cloud-save">' + icon(CloudUpload, 19) + "Guardar en la nube</button>" : ""}
-      ${locked() ? '<button class="primary" id="to-setup">Elegir civilización</button>' : ""}
+      ${locked() ? '<button class="primary" id="to-setup">Volver al juego</button>' : ""}
       <button id="logout">${icon(LogOut, 19)}Cerrar sesión</button>
       <div class="links"><button id="reload-player">${icon(RefreshCw, 14)} Actualizar</button><button id="remove-player">Eliminar cuenta</button></div>
     `,
     );
     $("#player-name").textContent = player.user;
     if (locked()) $("#to-setup").onclick = lobby;
-    if (saved) $("#cloud-load").onclick = load;
+    if ($("#cloud-load")) $("#cloud-load").onclick = load;
     if ($("#cloud-save")) $("#cloud-save").onclick = save;
     $("#reload-player").onclick = () =>
       run(async () => {
@@ -266,12 +272,21 @@ export function playerAccounts({
     get player() {
       return player;
     },
+    saveCaudillo: (caudillo, caudilloRevision, done) =>
+      run(async () => {
+        await request("caudillo", {
+          name: player.user,
+          caudillo,
+          caudilloRevision,
+        });
+        done();
+      }),
     engine: () => request("engine", { name: player.user }),
     async check() {
       if (busy || !player) return;
       const user = player.user;
       try {
-        const result = await request("session");
+        const result = await request("session", {}, false);
         if (result.user !== user) location.reload();
       } catch {
         notice("Sin conexión. No se pudo comprobar la sesión.");

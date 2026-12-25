@@ -1,6 +1,6 @@
 import * as T from "three";
 import { SoftwareView } from "./software.js";
-import { Batch, tree, palm, model } from "./models.js";
+import { Batch, tree, model } from "./models.js";
 import { clamp, river, shore, bridge, random } from "./game.js";
 
 const rand = random(442);
@@ -77,9 +77,9 @@ function texture(map) {
       [216, 184, 121],
     ],
     [
-      [110, 132, 142],
-      [197, 216, 218],
-      [230, 235, 239],
+      [97, 105, 50],
+      [165, 149, 83],
+      [191, 157, 111],
       [162, 152, 136],
     ],
     [
@@ -215,16 +215,15 @@ function landscape(scene, game) {
           !(map === 0 && bridge(z) && d < 3)
         ) {
           const s = 0.62 + r() * 0.73;
-          if (map === 0 && r() < 0.57) palm(b, x, y - 0.08, z, s);
-          else
-            tree(
-              b,
-              x,
-              y - 0.07,
-              z,
-              s,
-              map === 2 ? 2 : map === 0 && r() < 0.47 ? 0 : 1,
-            );
+
+          tree(
+            b,
+            x,
+            y - 0.07,
+            z,
+            s,
+            map === 2 ? 2 : map === 0 && r() < 0.47 ? 0 : 1,
+          );
         } else if (density < 0.54 && map !== 2) {
           const color = [0x8c9a35, 0xcac052, 0xe8c666, 0x77922d, 0x617f2b][
             i % 5
@@ -282,8 +281,7 @@ function landscape(scene, game) {
       const a = w[i + 2] + x * s,
         d = w[i + 3] + z * s,
         y = height(map, a, d);
-      if (map === 0 && k) palm(b, a, y, d, 1.07);
-      else tree(b, a, y, d, 0.93, map === 2 ? 2 : k);
+      tree(b, a, y, d, 0.93, map === 2 ? 2 : k);
     }
     scene.add(b.mesh());
   }
