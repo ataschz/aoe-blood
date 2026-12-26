@@ -17,13 +17,19 @@ fn sold(k: f64) -> bool {
 }
 
 /// Operations: 1 buy k, 2 go or act on a target, 3 halt, 4 set a rally,
-/// 5 clear it, 6 cancel training slot k, 7 surrender. Identifiers wait in aux.
+/// 5 clear it, 6 cancel training slot k, 7 surrender, 8 and 9 the command. Identifiers wait in aux.
 /// Returns 1, or a negative reason with nothing changed.
 @export("issue")
 pub fn issue(mut w: [f64], mut aux: [f64], team: f64, op: u32, count: u32, target: u32, k: f64, x: f64, z: f64) -> f64 {
     if w[2] != 0.0 || !(team == 0.0 || team == 1.0) { return -1.0 }
     if op == 7 {
         w[2] = 2.0-team
+        return 1.0
+    }
+    // In a battle, a person takes the command from the lieutenant or returns it.
+    if op == 8 || op == 9 {
+        if !battle(w) { return -1.0 }
+        w[base(team)+11] = if op == 9 { 1.0 } else { 0.0 }
         return 1.0
     }
     // Units may die or change hands while an order travels. Keep what remains.
@@ -41,7 +47,7 @@ pub fn issue(mut w: [f64], mut aux: [f64], team: f64, op: u32, count: u32, targe
     if j != 0 && !(j >= 32 && j < w[0].to_u64() && (j-32)%24 == 0 && w[j] > 0.0) { return -1.0 }
     let px = within(x,40.0)
     let pz = within(z,32.0)
-    if op == 1 { return if sold(k) { buy(mut w,i,k,px,pz) } else { -4.0 } }
+    if op == 1 { return if sold(k) && !battle(w) { buy(mut w,i,k,px,pz) } else { -4.0 } }
     if op == 2 {
         march(mut w,aux,kept,j,px,pz)
         return 1.0

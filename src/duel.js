@@ -15,11 +15,15 @@ export class Duel {
     this.buffering = true;
     this.connect();
   }
+  door() {
+    return ["duelo", this.code ? { codigo: this.code } : { mapa: this.map }];
+  }
   connect() {
-    const url = new URL("/api/dominios/duelo", location.href);
+    const [room, query] = this.door();
+    const url = new URL("/api/dominios/" + room, location.href);
     url.protocol = url.protocol.replace("http", "ws");
     url.search = new URLSearchParams({
-      ...(this.code ? { codigo: this.code } : { mapa: this.map }),
+      ...query,
       version: this.version,
       desde: this.have,
     });
@@ -94,9 +98,11 @@ export class Duel {
     }
     game.step();
     this.step = (this.step + 1) % STEPS;
-    if (this.step === 0 && ++this.played % CHECK === 0)
-      this.send({ t: "h", n: this.played, h: game.fingerprint() });
+    if (this.step === 0 && ++this.played % CHECK === 0) this.check(game);
     return true;
+  }
+  check(game) {
+    this.send({ t: "h", n: this.played, h: game.fingerprint() });
   }
   // Consume slightly faster while turns pile up, after a hiccup.
   get rate() {
@@ -116,5 +122,42 @@ export class Duel {
     if (this.over) return;
     this.close();
     this.on.fail(text);
+  }
+}
+
+/** A battle of the persistent world. The server runs it too, and its word is
+ * final: a browser that drifts away starts over from the log. */
+export class Siege extends Duel {
+  constructor({ id, ...rest }) {
+    super({ ...rest, code: id });
+    this.marks = new Map();
+  }
+  door() {
+    return ["batalla", { id: this.code }];
+  }
+  receive(m) {
+    if (Array.isArray(m)) return this.turn(...m);
+    if (m.t === "inicio") {
+      this.tries = 0;
+      const log = new Map(m.log);
+      for (let n = this.have + 1; n <= m.turn; n++) this.turn(n, log.get(n));
+      if (this.began) {
+        this.on.wait("");
+        this.ready();
+      } else {
+        this.began = true;
+        this.on.begin(m);
+      }
+    } else if (m.t === "h") this.marks.set(m.n, m.h);
+    else if (m.t === "parte") this.finished = true;
+    else if (m.t === "fin") this.fail(m.text);
+  }
+  check(game) {
+    const mark = this.marks.get(this.played);
+    this.marks.delete(this.played);
+    if (mark !== undefined && mark !== game.fingerprint()) this.lost = true;
+  }
+  leave() {
+    this.close();
   }
 }

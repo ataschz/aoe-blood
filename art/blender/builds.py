@@ -314,3 +314,44 @@ def i_oro(P,M):
     lathe(G,P,(.3,-.34,.05),[(.002,.0),(.15,0),(.158,.008),(.158,.03),(.15,.038),(.002,.034)],seg=26,sub=0,tilt=(.35,.25,0),thick=0)
 def i_piedra(P,M):
     for x,y,z,r in[(-.2,.05,.13,.2),(.24,.1,.13,-.15),(.03,.07,.385,.35)]: box(M['stone'],P,(x,y,z),(.4,.3,.25),(0,0,r),.03)
+
+def galpon(P,M):
+    # Barraca: long whitewashed store with a wide gate, hides and sacks outside.
+    W=1.75; box(M['cal'],P,(0,.3,.68),(2*W,1.7,1.36),bevel=.02); prism(M['cal'],P,-W+.01,W-.01,[(-.55,1.34),(1.15,1.34),(.3,2.08)])
+    gable(P,M,0,.3,W+.14,1.05,1.05,1.24,2.12,'tile'); door(P,M,-.1,-.56,0,.95,1.05); window(P,M,1.15,-.56,.95,.3,.28); window(P,M,-1.25,-.56,.95,.3,.28)
+    for y in(-.1,.7): window(P,M,W+.01,y,.95,.3,.28,'x',1)
+    S=mat('arpillera',(.42,.33,.2),.95,noise=.5,scale=40,bump=.9)
+    for x,y,z,a in[(.75,-.95,.13,.1),(1.05,-.98,.13,-.3),(.9,-.93,.35,.5),(1.36,-.9,.13,.7)]: body(S,P,[((x,y,z),(.2,.14,.13),(0,0,a))],.03,3)
+    props(P,'wooden_barrels_01',(-1.35,-1.05,0),.34,.4); props(P,'wooden_crate_02',(-.85,-.98,0),.5,.3); props(P,'wooden_crate_02',(-.86,-.97,.27),.42,1.0)
+    for i in range(4): x=1.95+i*.02; 
+    rod(M['beam'],P,(2.05,-.6,0),(2.05,-.6,.95),.03); rod(M['beam'],P,(2.05,.75,0),(2.05,.75,.95),.03); rod(M['beam'],P,(2.05,-.68,.93),(2.05,.83,.95),.022)
+    H=mat('cuero',(.27,.13,.065),.75,noise=.6,scale=6,bump=.4)
+    for i in range(3): y=-.4+i*.42; surf(H,P,[[V(2.05+.06*sin(v*3)+.02,y+u*.34+.02*sin(v*9),.95-v*.62*(1-.18*abs(u-.5))) for u in [k/6 for k in range(7)]] for v in (0,.3,.65,1)],close=False,thick=.012)
+def carreta(P,M,x=0,y=0,r=0,s=1):
+    # Tucumán ox cart: two tall wheels, straw body, hide roof.
+    Q=bpy.data.objects.new('carreta',None); bpy.context.scene.collection.objects.link(Q); Q.parent=P
+    for sy in(-1,1):
+        for k in range(12):
+            a=k*2*pi/12; b=a+2*pi/12; c=lambda t,rr:(rr*cos(t),sy*.5,.62+rr*sin(t))
+            rod(M['beam'],Q,c(a,.58),c(b,.58),.045,.045,8); rod(M['beam'],Q,(0,sy*.5,.62),c(a,.56),.022,.02,6)
+        rod(M['old'],Q,(0,sy*.4,.62),(0,sy*.62,.62),.09,.08,12)
+    rod(M['beam'],Q,(0,-.6,.62),(0,.6,.62),.04); box(M['plank'],Q,(0,0,.74),(1.9,.74,.06)); rod(M['beam'],Q,(.8,0,.7),(2.35,0,.55),.045,.035); rod(M['beam'],Q,(2.2,-.4,.6),(2.2,.4,.6),.035)
+    for i in range(7):
+        x0=-.9+i*.3
+        for sy in(-1,1): rod(M['cane'],Q,(x0,sy*.36,.76),(x0,sy*.38,1.25),.018)
+    T=[V(0,.4*cos(a),1.22+.42*sin(a)) for a in [pi*k/10 for k in range(11)]]
+    surf(mat('toldo',(.46,.36,.23),.9,noise=.5,scale=5,bump=.5),Q,[[t+V(-.98+u*.49,0,.012*sin(u*5+k)) for k,t in enumerate(T)] for u in range(5)],close=False,thick=.025)
+    for sy in(-1,1): box(M['thatchbed'],Q,(0,sy*.37,1.0),(1.86,.04,.46))
+    Q.location=(x,y,0); Q.rotation_euler=(0,0,r); Q.scale=(s,)*3; return Q
+def pulperia(P,M):
+    # Corner store: wall with a barred counter window, straw awning, benches and a cart.
+    w,d,h=1.3,.72,1.12; box(M['cal2'],P,(-.35,.35,h/2),(2*w,2*d,h),bevel=.02); prism(M['cal2'],P,-.35-w+.01,-.35+w-.01,[(.35-d,h-.02),(.35+d,h-.02),(.35,h+.62)])
+    gable(P,M,-.35,.35,w+.18,d+.18,d+.2,h-.05,h+.66,'thatch'); window(P,M,.25,.35-d-.012,.68,.62,.46); door(P,M,-.85,.35-d-.012,0,.42,.86,'paint')
+    slope(P,M,(-1.75,-1.25,.86),(1.05,-1.25,.86),(1.05,-.33,1.1),(-1.75,-.33,1.1),'thatch')
+    for x in(-1.65,-.75,.15,.95): rod(M['beam'],P,(x,-1.18,0),(x,-1.18,.9),.035,.03)
+    box(M['plank'],P,(.25,-.62,.44),(.95,.28,.04)); 
+    for x in(-.12,.62): box(M['plank'],P,(x,-.62,.22),(.05,.24,.44))
+    for k in range(5): lathe(M['clay'] if k%2 else M['brass'],P,(-.05+k*.15,-.62,.46),[(.03,0),(.045,.05),(.02,.11),(.024,.14)],seg=10)
+    props(P,'wine_barrel_01',(-1.55,-.85,0),.4); props(P,'wine_barrel_01',(-1.25,-1.02,0),.36,1); flag(P,M,1.0,-1.2,0,2.0,.7); carreta(P,M,1.75,.25,-1.2,.62)
+def i_carreta(P,M): carreta(P,M)
+SPR['galpon']=(galpon,.35,7.2,6,.9); SPR['pulperia']=(pulperia,-.25,7.2,6,.8); SPR['carreta']=(carreta,.35,5.6,4.2,.8)

@@ -121,7 +121,7 @@ export function playerAccounts({
     show(
       title,
       `
-      <p>${remove ? "Se eliminarán tu cuenta, tu caudillo y tu partida en la nube. Esta acción es permanente." : recover ? "Ingresá el código que guardaste al crear tu cuenta. Se cerrarán las sesiones anteriores." : "Entrá con tu cuenta para dirigir a tu caudillo. La partida se puede seguir en otro equipo."}</p>
+      <p>${remove ? "Se eliminarán tu cuenta, tu caudillo, tus pueblos y tu partida en la nube. Tus ciudades vuelven a quedar libres. Esta acción es permanente." : recover ? "Ingresá el código que guardaste al crear tu cuenta. Se cerrarán las sesiones anteriores." : "Entrá con tu cuenta para dirigir a tu caudillo. El mundo sigue aunque no estés, y lo ves desde cualquier equipo."}</p>
       <form id="player-form">
        ${remove ? "" : '<label>Nombre de jugador<input name="name" autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" autocapitalize="off" spellcheck="false" placeholder="3–20 letras sin tildes, números o _"></label>'}
        ${recover ? '<label>Código de recuperación<input name="code" autocomplete="off" required maxlength="45" spellcheck="false" autocapitalize="off"></label>' : ""}
@@ -230,7 +230,7 @@ export function playerAccounts({
       "Mi cuenta",
       `
       <h3 id="player-name"></h3>
-      <div class="save-slot">${icon(Cloud, 24)}<div><small>Partida en la nube</small><p>${saved ? civs[saved.civ][0] + " · " + maps[saved.map][0] + " · " + clock(saved.seconds) : "Todavía no hay una partida guardada."}</p></div></div>
+      <div class="save-slot">${icon(Cloud, 24)}<div><small>Práctica guardada en la nube</small><p>${saved ? civs[saved.civ][0] + " · " + maps[saved.map][0] + " · " + clock(saved.seconds) : "Todavía no hay una partida guardada."}</p></div></div>
       ${saved && player.caudillo ? '<button class="primary" id="cloud-load">Cargar partida</button>' : ""}
       ${canSave() ? '<button id="cloud-save">' + icon(CloudUpload, 19) + "Guardar en la nube</button>" : ""}
       ${locked() ? '<button class="primary" id="to-setup">Volver al juego</button>' : ""}
@@ -288,6 +288,7 @@ export function playerAccounts({
         done();
       }),
     engine: () => request("engine", { name: player.user }),
+    world: (order) => request("mundo", { name: player.user, order }, false),
     async check() {
       if (busy || !player) return;
       const user = player.user;
@@ -310,9 +311,8 @@ export function playerAccounts({
       );
     },
     bind() {
-      $("#account-menu").onclick = async () => {
-        profile();
-      };
+      const button = $("#account-menu");
+      if (button) button.onclick = () => profile();
     },
   };
 }

@@ -3,5 +3,5 @@ Package {
     entry: "dominios.command"
     src: "."
     caps: []
-    ffi: Ffi { symbols: ["command", "advance", "start", "order", "issue"] }
+    ffi: Ffi { symbols: ["command", "advance", "start", "order", "issue", "deploy", "village", "rule", "reckon"] }
 }

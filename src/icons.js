@@ -24,9 +24,12 @@ const NAMES = [
   "monte",
   "veta",
   "cantera",
+  "galpon",
+  "pulperia",
+  "carreta",
 ];
-const COLS = 6,
-  ROWS = 3;
+export const COLS = 6,
+  ROWS = 4;
 const KINDS = [
   "",
   "peon",
@@ -42,6 +45,9 @@ const KINDS = [
   "monte",
   "veta",
   "cantera",
+  "",
+  "galpon",
+  "pulperia",
 ];
 const root = document.documentElement.style;
 root.setProperty("--retratos", `url("${portraitSrc}")`);
@@ -49,6 +55,8 @@ root.setProperty("--iconos", `url("${iconSrc}")`);
 
 // The same renders used on the field, dyed once per faction in play.
 const ready = new Set();
+// Dyed sheets for whoever paints with them outside the page styles.
+export const sheets = [];
 let images;
 export async function dye(civ) {
   if (ready.has(civ)) return;
@@ -82,10 +90,16 @@ export async function dye(civ) {
     }
   }
   ctx.putImageData(data, 0, 0);
+  sheets[civ] = canvas;
   canvas.toBlob((blob) =>
     root.setProperty("--iconos-" + civ, `url("${URL.createObjectURL(blob)}")`),
   );
 }
+/** Where an icon sits in a sheet: column and row. */
+export const spot = (name) => {
+  const n = NAMES.indexOf(name);
+  return [n % COLS, Math.floor(n / COLS)];
+};
 export function tile(name, civ = -1) {
   if (typeof name === "number")
     name = name === 7 && civ % 5 > 2 ? "cuartel_b" : KINDS[name];

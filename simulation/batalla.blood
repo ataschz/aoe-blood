@@ -1,0 +1,245 @@
+/// A battle between two armies that marched here from the persistent world.
+/// Nobody trains or gathers. Header slots: 15 and 27 say whether a lieutenant
+/// commands each side, 29 is the next decision, 30 the time limit, 31 is -1.
+namespace dominios
+
+const BATTLE_TIME: f64 = 480.0
+fn battle(w: [f64]) -> bool { w[31] == -1.0 }
+
+fn clear(w: [f64], x: f64, z: f64) -> bool {
+    if !land(map_of(w),x,z,0.35) { return false }
+    let i: u64 = 32
+    while i < w[0].to_u64() {
+        if w[i] >= 5.0 && hypot(w[i+2]-x,w[i+3]-z) < w[i+6]+0.4 { return false }
+        i += 24
+    }
+    true
+}
+/// Next free place of a formation that faces the enemy along the diagonal.
+fn rankfile(w: [f64], team: f64, slot: u64, ahead: f64) -> (f64, f64) {
+    let s = 1.0-2.0*team
+    let col = (slot%14).to_f64()-6.5
+    let row = (slot/14).to_f64()
+    let a = ahead-row*1.05
+    let ux: f64 = 0.68
+    let uz: f64 = -0.733
+    (s*(-13.0+ux*a-uz*col*0.98),s*(14.0+uz*a+ux*col*0.98))
+}
+fn muster(mut w: [f64], team: f64, k: f64, count: f64, from: u64, ahead: f64) -> u64 {
+    let slot = from
+    let left = count
+    while left > 0.0 && slot < from+400 {
+        let (x,z) = rankfile(w,team,slot,ahead)
+        slot += 1
+        if clear(w,x,z) {
+            let i = spawn(mut w,k,team,x,z)
+            if i == 0 { return slot }
+            w[i+16] = 0.68*(1.0-2.0*team)
+            w[i+17] = -0.733*(1.0-2.0*team)
+            left -= 1.0
+        }
+    }
+    slot
+}
+
+/// Buildings of a settlement as they stand on the field. Levels start at t.
+fn town(mut w: [f64], aux: [f64], t: u64, team: f64) {
+    let s = 1.0-2.0*team
+    let home = settle(mut w,5.0,team,s,0.0,0.0)
+    w[home+5] *= 0.55+0.075*aux[t]
+    w[home+4] = w[home+5]
+    if aux[t+1] > 0.0 { settle(mut w,9.0,team,s,-7.8,4.6) }
+    if aux[t+2] > 0.0 { settle(mut w,11.0,2.0,s,-12.6,-0.6) }
+    if aux[t+3] > 0.0 { settle(mut w,12.0,2.0,s,7.6,6.4) }
+    if aux[t+4] > 0.0 { settle(mut w,13.0,2.0,s,9.4,1.6) }
+    if aux[t+5] > 0.0 { settle(mut w,15.0,team,s,0.6,6.4) }
+    let houses = std.f64.ceil(aux[t+6]/2.0)
+    if houses > 0.0 { settle(mut w,6.0,team,s,5.0,-4.75) }
+    if houses > 1.0 { settle(mut w,6.0,team,s,-3.3,-7.5) }
+    if houses > 2.0 { settle(mut w,6.0,team,s,8.6,-3.4) }
+    if houses > 3.0 { settle(mut w,6.0,team,s,1.0,-8.2) }
+    if houses > 4.0 { settle(mut w,6.0,team,s,-7.0,-9.2) }
+    if aux[t+7] > 0.0 { settle(mut w,7.0,team,s,-7.2,-2.8) }
+    if aux[t+9] > 0.0 { settle(mut w,16.0,team,s,-4.6,9.0) }
+    let towers = std.f64.ceil(aux[t+8]/2.0)
+    let sites = [(5.4f64,1.6f64),(-2.2f64,-4.9f64),(11.4f64,-6.4f64),(4.6f64,9.6f64),(-11.0f64,-5.6f64)]
+    for n in 0..5u64 {
+        if n.to_f64() < towers {
+            let (x,z) = sites[n]
+            let i = settle(mut w,8.0,team,s,x,z)
+            w[i+5] *= 0.8+0.06*aux[t+8]
+            w[i+4] = w[i+5]
+        }
+    }
+}
+
+/// Setup in aux from IDS: field, then for each side faction, talent, leader and
+/// lancers, riflemen, riders; then 1 for a settlement and its ten levels.
+@export("deploy")
+pub fn deploy(mut w: [f64], aux: [f64]) {
+    for slot in mut w { slot = 0.0 }
+    w[0] = 32.0
+    w[28] = aux[IDS]+1.0
+    w[30] = BATTLE_TIME
+    w[31] = -1.0
+    w[15] = 1.0
+    w[27] = 1.0
+    for side in 0..2u64 {
+        let h = base(side.to_f64())
+        let s = IDS+1+side*6
+        w[h+4] = aux[s]
+        w[h+5] = 1.0
+        w[h+9] = if aux[s+2] > 0.0 { aux[s+1] } else { 0.0 }
+    }
+    if aux[IDS+13] > 0.0 { town(mut w,aux,IDS+14,1.0) }
+    for side in 0..2u64 {
+        let team = side.to_f64()
+        let s = IDS+1+side*6
+        let front: f64 = if side == 1 { 9.5 } else { 5.0 }
+        if aux[s+2] > 0.0 {
+            let leader = muster(mut w,team,4.0,1.0,90,front)
+            w[base(team)+10] = w[3]
+            if leader > 0 { w[w[0].to_u64()-24+5] *= 1.6; w[w[0].to_u64()-24+4] = w[w[0].to_u64()-24+5] }
+        }
+        let next = muster(mut w,team,2.0,aux[s+3],0,front)
+        next = muster(mut w,team,3.0,aux[s+4],((next+13)/14)*14,front)
+        muster(mut w,team,4.0,aux[s+5],((next+13)/14)*14,front)
+    }
+    census(mut w)
+}
+
+/// The same settlement at peace, for its owner to look at. Slots 0..3 of the
+/// levels follow the order of the world; soldiers and working hands walk about.
+@export("village")
+pub fn village(mut w: [f64], aux: [f64]) {
+    for slot in mut w { slot = 0.0 }
+    w[0] = 32.0
+    w[28] = aux[IDS]+1.0
+    w[29] = 1000000000000.0
+    w[30] = 1000000000000.0
+    w[8] = aux[IDS+1]
+    w[9] = 1.0
+    w[20] = aux[IDS+1]
+    town(mut w,aux,IDS+14,0.0)
+    // Nothing runs out at home: production is counted by the world.
+    let i: u64 = 32
+    let end = w[0].to_u64()
+    while i < end {
+        if w[i] >= 9.0 && w[i] <= 13.0 {
+            w[i+4] = 1000000000000.0
+            w[i+5] = 1000000000000.0
+            let level = aux[IDS+14+(if w[i] == 9.0 { 1u64 } else { w[i].to_u64()-9 })]
+            let hands = 1.0+std.f64.floor(level/3.0)
+            let n: f64 = 0.0
+            while n < hands {
+                let hand = spawn(mut w,1.0,0.0,w[i+2]+2.4+n*0.5,w[i+3]+1.5-n*0.7)
+                if hand > 0 { send(mut w,hand,i,0.0,0.0,true) }
+                n += 1.0
+            }
+        }
+        i += 24
+    }
+    let next = muster(mut w,0.0,2.0,std.num.min(12.0,aux[IDS+4]),0,8.6)
+    next = muster(mut w,0.0,3.0,std.num.min(12.0,aux[IDS+5]),((next+13)/14)*14,8.6)
+    muster(mut w,0.0,4.0,std.num.min(8.0,aux[IDS+6]),((next+13)/14)*14,8.6)
+    if aux[IDS+3] > 0.0 {
+        spawn(mut w,4.0,0.0,-10.4,17.6)
+        w[14] = w[3]
+        w[w[0].to_u64()-24+17] = 1.0
+    }
+    census(mut w)
+}
+
+fn soldiers(w: [f64], team: f64) -> f64 {
+    let n: f64 = 0.0
+    let i: u64 = 32
+    while i < w[0].to_u64() {
+        if w[i] > 1.0 && w[i] <= 4.0 && w[i+1] == team { n += 1.0 }
+        i += 24
+    }
+    n
+}
+/// Who still resists: soldiers and, for the defence, watchtowers.
+fn verdict(mut w: [f64]) {
+    if w[2] != 0.0 { return }
+    if soldiers(w,0.0) == 0.0 || w[1] >= w[30] { w[2] = 2.0; return }
+    if soldiers(w,1.0) == 0.0 && first(w,1.0,8.0) == 0 { w[2] = 1.0 }
+}
+
+fn prey(w: [f64], i: u64) -> (u64, f64) {
+    let best: u64 = 0
+    let reach: f64 = 1000000.0
+    let j: u64 = 32
+    while j < w[0].to_u64() {
+        if w[j] > 0.0 && w[j+1] == 1.0-w[i+1] && (w[j] <= 5.0 || w[j] == 8.0) {
+            // Buildings can wait while there are men to fight.
+            let d = distance(w,i,j)+(if w[j] == 5.0 { 14.0 } else if w[j] == 8.0 { 3.0 } else { 0.0 })
+            if d < reach { reach = d; best = j }
+        }
+        j += 24
+    }
+    (best,reach)
+}
+/// A lieutenant's decision, once a second. The attack advances with the riders
+/// held back until the infantry is close. The defence waits near its walls.
+fn lieutenant(mut w: [f64], team: f64) {
+    let ours = soldiers(w,team)
+    let theirs = soldiers(w,1.0-team)
+    if team == 0.0 && w[1] > 20.0 && ours > 0.0 && ours*5.0 < theirs {
+        w[2] = 2.0
+        return
+    }
+    let near: f64 = 1000000.0
+    let foot: f64 = 0.0
+    let i: u64 = 32
+    while i < w[0].to_u64() {
+        if w[i+1] == team && w[i] > 1.0 && w[i] <= 4.0 {
+            let (_,d) = prey(w,i)
+            if w[i] != 4.0 { foot += 1.0 }
+            if d < near && (w[i] != 4.0 || team == 1.0) { near = d }
+        }
+        i += 24
+    }
+    i = 32
+    while i < w[0].to_u64() {
+        if w[i+1] == team && w[i] > 1.0 && w[i] <= 4.0 {
+            let (j,d) = prey(w,i)
+            let hurt = w[i+4] < w[i+5]
+            let go = if team == 0.0 { w[i] != 4.0 || foot == 0.0 || near < 9.0 || d < 8.0 } else { near < 12.0 || hurt || d < 13.0 }
+            let busy = w[i+7] != 0.0 && w[w[i+7].to_u64()] <= 4.0 && w[w[i+7].to_u64()] > 0.0 && distance(w,i,w[i+7].to_u64()) < 7.0
+            if j != 0 && go && !busy { send(mut w,i,j,0.0,0.0,true) }
+        }
+        i += 24
+    }
+}
+fn command_battle(mut w: [f64]) {
+    if w[1] < w[29] { return }
+    w[29] = w[1]+1.0
+    if w[15] == 1.0 { lieutenant(mut w,0.0) }
+    if w[27] == 1.0 && w[2] == 0.0 { lieutenant(mut w,1.0) }
+}
+
+test "Two lieutenants fight a battle to its end and the larger army wins" {
+    let w = Vec.filled<f64>(8192,0.0)
+    let aux = Vec.filled<f64>(9600,0.0)
+    let g = Vec.filled<u16>(553024,0u16)
+    for n in 0..4u64 {
+        aux[IDS] = n.to_f64()
+        for side in 0..2u64 { aux[IDS+1+side*6] = 2.0; aux[IDS+2+side*6] = 1.0 }
+        aux[IDS+3] = 1.0
+        aux[IDS+4] = 14.0
+        aux[IDS+5] = 10.0
+        aux[IDS+6] = 4.0
+        aux[IDS+9] = 0.0
+        aux[IDS+10] = 5.0
+        aux[IDS+11] = 3.0
+        aux[IDS+13] = 0.0
+        deploy(mut w,aux)
+        assert soldiers(w,0.0) == 29.0
+        assert soldiers(w,1.0) == 8.0
+        let step: u64 = 0
+        while step < 9700 && w[2] == 0.0 { advance(mut w,mut aux,mut g,0.05); step += 1 }
+        assert w[2] == 1.0
+        assert soldiers(w,0.0) > 15.0
+    }
+}

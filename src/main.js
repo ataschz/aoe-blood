@@ -37,8 +37,16 @@ import buildSrc from "../art/sound/build.wav";
 import battleSrc from "../art/sound/battle.wav";
 import { playerAccounts } from "./accounts.js";
 import { producer, intent, productionPanel } from "./orders.js";
-import { Duel } from "./duel.js";
-import { World, loadArt, needsDetail, livery } from "./world.js";
+import { Duel, Siege } from "./duel.js";
+import { realm as openRealm } from "./mundo.js";
+import {
+  World,
+  loadArt,
+  needsDetail,
+  livery,
+  EMPIRE,
+  NOBODY,
+} from "./world.js";
 import { tile, portrait, plan, dye } from "./icons.js";
 import {
   Game,
@@ -49,6 +57,7 @@ import {
   maps,
   names,
   resources,
+  rulebook,
 } from "./game.js";
 
 const $ = (q) => document.querySelector(q);
@@ -80,6 +89,7 @@ $("#hud").innerHTML = `
   <header id="bar">
    <button id="faction" data-tip="Caudillo y mapa"><span class="pennant"></span><span><h2></h2><small></small></span></button>
    <div id="stock">${[...resources, "Población"].map((name, i) => '<div data-tip="' + name + '">' + (i === 4 ? icon(Users, 18) : tile(["alimento", "madera", "oro", "piedra"][i])) + "<b></b></div>").join("")}</div>
+   <div id="tally"></div>
    <div id="controls"><time>00:00</time><button id="pause" data-tip="Pausa · Espacio">${icon(Pause, 17)}</button><button id="speed" data-tip="Velocidad de juego">1×</button><button id="menu" data-tip="Menú · Esc">${icon(Menu, 20)}</button><span id="alpha">Alpha</span></div>
   </header>
   <section id="console">
@@ -169,6 +179,7 @@ async function launch(civ, map, enemy, saved = null, duel = null) {
   if (!duel) leaveRoom();
   $("#loading p").textContent = "Preparando el campo de batalla…";
   $("#loading").hidden = false;
+  realm.close();
   try {
     if (!duel) mod = (await accounts.engine()).module;
     await new Promise((resolve) =>
@@ -200,11 +211,14 @@ function start(match, saved = false) {
     civ = game.civs[me],
     skin = game.skins[me],
     foe = game.leaders[1 - me];
-  const leader = (game.leaders[me] ??= { ...accounts.player.caudillo });
+  const leader = (game.leaders[me] ??= game.battle
+    ? null
+    : { ...accounts.player.caudillo });
   document.body.classList.remove("entry");
+  document.body.classList.toggle("fighting", !!game.battle);
   w = game.w;
   world.load(game);
-  selected = [game.bases[me]];
+  selected = game.battle ? troops() : [game.bases[me]];
   hover = 0;
   dirty = "";
   timeAccumulator = 0;
@@ -241,14 +255,22 @@ function start(match, saved = false) {
         ),
       200,
     );
-  $("#region").textContent = foe
-    ? "Contra " + foe.first + " " + foe.last
-    : maps[game.map][0];
+  $("#region").textContent = game.battle
+    ? game.place
+    : foe
+      ? "Contra " + foe.first + " " + foe.last
+      : maps[game.map][0];
   close();
   cancel();
   chartBase();
   update();
-  if (me) {
+  if (game.battle) {
+    // Look at your own line, with the enemy ahead.
+    const line = troops();
+    const mean = (k) => line.reduce((s, i) => s + w[i + k], 0) / line.length;
+    if (line.length) [world.x, world.z] = [mean(2) * 0.8, mean(3) * 0.8];
+    world.focus();
+  } else if (me) {
     world.x = w[game.bases[me] + 2];
     world.z = w[game.bases[me] + 3];
     world.focus();
@@ -301,8 +323,10 @@ function idle() {
   }
   center(list[(list.indexOf(selected[0]) + 1) % list.length]);
 }
+const troops = (k) =>
+  game.all(game.me).filter((i) => (k ? w[i] === k : w[i] > 1 && w[i] <= 4));
 function army() {
-  const ids = game.all(game.me).filter((i) => w[i] > 1 && w[i] <= 4);
+  const ids = troops();
   if (ids.length) select(ids);
   else notice("Entrená soldados en el cuartel");
 }
@@ -358,7 +382,86 @@ const descriptions = [
   "Fuente de piedra.",
   "Desbloquea jinetes y aumenta el ataque un 20 %.",
 ];
+/** In a battle there is nothing to buy: only men to move. */
+function manoeuvres() {
+  const { me } = game,
+    list = [];
+  for (const [k, label] of [
+    [2, "Lanceros"],
+    [3, "Fusileros"],
+    [4, "Jinetes"],
+  ]) {
+    const ids = troops(k);
+    if (ids.length)
+      list.push({
+        label,
+        image: tile(k, game.skins[me]),
+        tip: "Seleccionar solo " + label.toLowerCase(),
+        run: () => select(troops(k)),
+      });
+  }
+  list.push(
+    {
+      label: "Todos",
+      image: icon(Swords, 24),
+      tip: "Seleccionar toda la tropa · G",
+      run: army,
+    },
+    {
+      label: "Cargar",
+      image: icon(Flag, 24),
+      tip: "Cada uno ataca al enemigo que tiene más cerca",
+      run: charge,
+    },
+    {
+      label: "Alto",
+      image: icon(Hand, 24),
+      tip: "Cancela las órdenes actuales",
+      run: () => {
+        game.act([[3, selected]]);
+        play();
+      },
+    },
+  );
+  return list;
+}
+// After a charge the camera goes with the troops until someone moves it.
+let escort = null;
+function follow(dt) {
+  const men = escort.ids.filter((i) => w[i] && w[i] <= 4);
+  if (escort.x !== world.x || escort.z !== world.z || !men.length || w[2])
+    return (escort = null);
+  const mean = (k) => men.reduce((sum, i) => sum + w[i + k], 0) / men.length;
+  const near = 1 - Math.exp(-dt * 2.5);
+  world.x += (mean(2) - world.x) * near;
+  world.z += (mean(3) - world.z) * near;
+  world.focus();
+  Object.assign(escort, { x: world.x, z: world.z });
+}
+function charge() {
+  const mine = selected.filter((i) => w[i + 1] === game.me && w[i] <= 4),
+    all = game.all(1 - game.me).filter((i) => w[i] <= 5 || w[i] === 8),
+    men = all.filter((i) => w[i] <= 4),
+    foes = men.length ? men : all;
+  if (!mine.length) return notice("Seleccioná tu tropa primero");
+  if (!foes.length) return;
+  const groups = new Map();
+  for (const i of mine) {
+    const far = (j) => Math.hypot(w[i + 2] - w[j + 2], w[i + 3] - w[j + 3]);
+    const j = foes.reduce((a, b) => (far(b) < far(a) ? b : a));
+    groups.set(j, [...(groups.get(j) ?? []), i]);
+  }
+  // The server takes up to twenty orders in a turn.
+  const targets = [...groups].sort((a, b) => b[1].length - a[1].length);
+  const rest = targets.splice(8).flatMap(([, ids]) => ids);
+  if (rest.length) targets[0][1].push(...rest);
+  game.act(targets.map(([j, ids]) => [2, ids, j, 0, w[j + 2], w[j + 3]]));
+  escort = { ids: mine, x: world.x, z: world.z };
+  notice("¡A la carga!", 850);
+  play(2);
+}
 function actions(i) {
+  if (game.battle) return manoeuvres();
   const k = i ? w[i] : 0,
     list = [];
   const add = (label, image, tip, run, dim = false) =>
@@ -458,6 +561,20 @@ function actions(i) {
     );
   return list;
 }
+/** Men left on each side, yours first. */
+function tally() {
+  const { me } = game;
+  const side = (team, name) => {
+    const n = [2, 3, 4].map((k) => game.cmd(12, k, team));
+    return `<div><small>${name}</small>${n.map((v, i) => (v ? `<span>${tile(i + 2, game.skins[team])}<b>${v}</b></span>` : "")).join("") || "<b>0</b>"}</div>`;
+  };
+  const html = side(me, "Vos") + side(1 - me, "Enemigo");
+  const el = $("#tally");
+  if (el.dataset.html !== html) {
+    el.dataset.html = html;
+    el.innerHTML = html;
+  }
+}
 const mineIcon = icon(Pickaxe, 14),
   healthIcon = icon(Heart, 14);
 function update() {
@@ -468,14 +585,16 @@ function update() {
   const stock = document.querySelectorAll("#stock b");
   for (let r = 0; r < 4; r++) setText(stock[r], Math.floor(w[h + r]));
   setText(stock[4], w[h + 6] + " / " + Math.min(60, w[h + 7]));
+  if (game.battle) tally();
   setText($("time"), clock(w[1]));
   setText($("#faction small"), w[h + 5] === 1 ? "Milicias" : "Movilización");
   selected = selected.filter((i) => w[i]);
   const i = selected[0] || 0,
     k = i ? w[i] : 0,
     team = w[i + 1];
-  production.draw(game, selected);
+  if (!game.battle) production.draw(game, selected);
   const state = [
+    game.battle ? [2, 3, 4].map((n) => troops(n).length > 0) : "",
     selected.join(","),
     k,
     w[i + 12],
@@ -523,11 +642,15 @@ function update() {
     }
     const info = $("#info");
     info.innerHTML = k
-      ? `<div class="portrait">${face}</div><div class="details"><h2>${title}</h2><small>${team === 2 ? "Recurso" : team !== me ? "Rival · " + civs[civ][0] : civs[civ][0]}</small><div class="life"><span></span></div><div class="hp"></div></div>`
-      : `<div class="details idle"><h2>Tomá la comandancia rival</h2><span>Seleccioná una unidad para darle órdenes.</span></div>`;
+      ? `<div class="portrait">${face}</div><div class="details"><h2>${title}</h2><small>${team === 2 ? "Recurso" : team !== me ? (game.battle ? game.names[team] : "Rival · " + civs[civ][0]) : civs[civ][0]}</small><div class="life"><span></span></div><div class="hp"></div></div>`
+      : `<div class="details idle"><h2>${game.battle ? "Vencé a su tropa" : "Tomá la comandancia rival"}</h2><span>Seleccioná una unidad para darle órdenes.</span></div>`;
     if (isLeader) {
       const leader = game.leaders[team];
-      const title = leader ? leader.first + " " + leader.last : civs[civ][3];
+      const title = leader
+        ? leader.first + " " + leader.last
+        : game.battle
+          ? "Jefe"
+          : civs[civ][3];
       $("#info h2").textContent = title;
       $("#info h2").title = title;
       if (team === me)
@@ -536,7 +659,7 @@ function update() {
     $("#commands").innerHTML = list
       .map(
         (a, j) =>
-          `<button class="${a.dim ? "dim" : ""}"><span>${a.image}</span><em>${a.label}</em><kbd>${"QERTY"[j]}</kbd></button>`,
+          `<button class="${a.dim ? "dim" : ""}"><span>${a.image}</span><em>${a.label}</em><kbd>${"QERTYU"[j]}</kbd></button>`,
       )
       .join("");
     document.querySelectorAll("#commands button").forEach((el, j) => {
@@ -715,7 +838,7 @@ function minimap(e) {
   }
 }
 mini.onpointerdown = (e) => {
-  if (mode) return;
+  if (mode || !game) return;
   dragMini = e.button === 0;
   if (dragMini) mini.setPointerCapture(e.pointerId);
   minimap(e);
@@ -725,7 +848,7 @@ mini.onpointermove = (e) => {
 };
 window.oncontextmenu = (e) => e.preventDefault();
 field.onpointerdown = (e) => {
-  if (mode) return;
+  if (mode || realm.on) return;
   const x = e.clientX,
     y = e.clientY;
   if (e.button === 2) {
@@ -757,7 +880,7 @@ function inBox(x, y, a, b) {
   });
 }
 field.onpointermove = (e) => {
-  if (mode) return;
+  if (mode || realm.on) return;
   const x = e.clientX,
     y = e.clientY;
   pointer = [x, y];
@@ -847,6 +970,7 @@ window.onpointerup = (e) => {
   } else select(j ? [j] : []);
 };
 field.ondblclick = (e) => {
+  if (realm.on) return;
   const j = world.hit(e.clientX, e.clientY);
   if (j && w[j] <= 4 && w[j + 1] === game.me)
     select(
@@ -864,7 +988,7 @@ field.ondblclick = (e) => {
 };
 field.onwheel = (e) => {
   e.preventDefault();
-  if (mode) return;
+  if (mode || realm.on) return;
   const [x, z] = world.point(e.clientX, e.clientY);
   world.zoom = clamp(world.zoom * Math.exp(-e.deltaY * 0.0011), 0.68, 2.1);
   world.focus();
@@ -899,7 +1023,7 @@ function pause() {
   play();
 }
 function close() {
-  if (!game || w[2]) return;
+  if (!realm.on && (!game || w[2])) return;
   if (mode === "player") $("#dialog").replaceChildren();
   if (mode === "duel" && !room?.began) leaveRoom();
   ui.inert = false;
@@ -920,7 +1044,7 @@ function modal(title, id, body) {
   $("#dialog").scrollTop = 0;
   $("#dialog").className = id;
   $("#dialog").innerHTML =
-    (!game || w[2]
+    (!realm.on && (!game || w[2])
       ? ""
       : '<button id="close" aria-label="Cerrar">' + icon(X) + "</button>") +
     "<h1>" +
@@ -942,16 +1066,201 @@ function snapshot() {
 const restore = (saved) => launch(saved.civ, saved.map, saved.enemy, saved);
 const accounts = playerAccounts({
   modal,
-  canSave: () => game && !w[2] && !game.link,
+  canSave: () => !realm.on && game && !w[2] && !game.link,
   icon,
   clock,
   snapshot,
   restore,
-  locked: () => !game || !!w[2],
-  lobby: () => configure(),
+  locked: () => !realm.on && (!game || !!w[2]),
+  lobby: () => home(),
   notice,
 });
+// The persistent world. Battles and practice matches borrow its screen.
+let engine;
+const getEngine = async () => {
+  engine ??= await accounts.engine();
+  engine.rule ??= rulebook(engine.module);
+  return engine;
+};
+const realm = openRealm({
+  accounts,
+  icon,
+  tile,
+  portrait,
+  notice,
+  play,
+  stage: async () => {
+    world ??= await World.create(field, needsDetail(saving));
+    applyPower();
+    return world;
+  },
+  engine: getEngine,
+  fight: siege,
+  menu: () => menu(),
+  saving: () => saving,
+});
+const edit = () =>
+  editLeader({ accounts, modal, tile, portrait, done: () => home() });
+async function home(report = false) {
+  if (!world) loadArt(needsDetail(saving)).catch(() => {});
+  if (!accounts.player.caudillo) return edit();
+  if (invite) {
+    const code = invite;
+    invite = "";
+    return openRoom({ code });
+  }
+  leaveRoom();
+  game = w = null;
+  mode = "";
+  ui.inert = false;
+  $("#veil").hidden = true;
+  $("#loading p").textContent = "Llegando a tu provincia…";
+  $("#loading").hidden = false;
+  try {
+    await realm.open(report);
+    $("#loading").hidden = true;
+  } catch (err) {
+    console.error(err);
+    $("#loading p").innerHTML =
+      "No se pudo abrir el mundo. <button>Probar de nuevo</button>";
+    $("#loading button").onclick = () => home(report);
+    notice(err.message, 5000);
+  }
+}
+/** Leads a battle in person. The server runs the same one and keeps the score. */
+async function siege(id) {
+  if (!$("#loading").hidden) return;
+  $("#loading p").textContent = "Llegando al campo de batalla…";
+  $("#loading").hidden = false;
+  try {
+    ({ module: mod } = await getEngine());
+    realm.close();
+    room = new Siege({
+      id,
+      version: engine.version,
+      on: {
+        begin: (info) => takeField(id, info),
+        wait: (text) =>
+          text ? notice(text, 0) : $("#notice").classList.remove("show"),
+        fail(text) {
+          room = null;
+          home(true);
+          notice(text, 6000);
+        },
+      },
+    });
+  } catch (err) {
+    home();
+    notice(err.message, 5000);
+  }
+}
+async function takeField(id, { place, setup, sides, team }) {
+  const link = room;
+  const match = Game.battle(mod, setup, team);
+  match.link = link;
+  match.id = id;
+  match.place = place;
+  match.names = sides.map((s) => s.name);
+  match.leaders = sides.map((s) => s.leader);
+  sides.forEach((s, n) => {
+    if (!s.leader) match.skins[n] = s.empire ? EMPIRE : NOBODY;
+  });
+  await catchUp(match, link);
+  if (link.over) return;
+  start(match);
+  link.ready();
+  notice(
+    team ? "Defendé " + place + "." : "Vencé a toda la tropa de enfrente.",
+    3500,
+  );
+}
+const preferences = () => `<div class="scale-control">
+   <label for="ui-scale">Tamaño de interfaz</label>
+   <output id="ui-value" for="ui-scale"></output>
+   <input type="range" id="ui-scale" min="70" max="130" step="5">
+   <button id="ui-reset" type="button" aria-label="Restablecer tamaño de interfaz">Restablecer</button>
+ </div>
+ <button id="power" aria-pressed="${saving}">${icon(Gauge)}Ahorro de recursos: ${saving ? "sí, 30 cuadros" : "no, 60 cuadros"}</button>
+ <button id="guide">${icon(BookOpen)}Cómo jugar</button>
+ <button id="sound">${icon(audible ? Volume2 : VolumeX)}Sonido ${audible ? "activado" : "desactivado"}</button>`;
+function bindPreferences(back) {
+  accounts.bind();
+  applyScale(uiScale, false);
+  $("#ui-scale").oninput = (e) => applyScale(e.target.valueAsNumber);
+  $("#ui-reset").onclick = () => applyScale(defaultScale);
+  $("#sound").onclick = () => {
+    audible = !audible;
+    back();
+    play();
+  };
+  $("#power").onclick = () => {
+    saving = !saving;
+    try {
+      localStorage.setItem("caudillos-ahorro", saving ? "1" : "0");
+    } catch {}
+    applyPower();
+    world.resize();
+    back();
+  };
+  $("#guide").onclick = guide;
+}
+/** The menu of the persistent world. */
+function settings() {
+  modal(
+    "Caudillos",
+    "options",
+    `<button id="resume" class="primary">${icon(Play)}Continuar</button>
+    <button id="edit-leader">${icon(UserRoundSearch)}Editar caudillo</button>
+    ${accounts.render()}
+    <button id="practice">${icon(Swords)}Practicar una batalla</button>
+    ${preferences()}`,
+  );
+  $("#resume").onclick = close;
+  $("#edit-leader").onclick = edit;
+  $("#practice").onclick = () => configure();
+  bindPreferences(settings);
+}
+function battleMenu() {
+  modal(
+    "Batalla en curso",
+    "options",
+    `<p>La batalla no se detiene mientras mirás este menú.</p>
+    <button id="resume" class="primary">${icon(Play)}Continuar</button>
+    <button id="delegate">${icon(Users)}Irme y dejar a la IA al mando</button>
+    <button id="surrender">${icon(Flag)}Ordenar la retirada</button>
+    ${preferences()}`,
+  );
+  $("#resume").onclick = close;
+  $("#delegate").onclick = () => home();
+  $("#surrender").onclick = (e) => {
+    const b = e.currentTarget;
+    if (b.dataset.sure) {
+      game.act([[7]]);
+      close();
+    } else {
+      b.dataset.sure = 1;
+      b.lastChild.textContent = "Tocá de nuevo: se da por perdida";
+    }
+  };
+  bindPreferences(battleMenu);
+}
+/** Waits for the server's word, then shows the report. */
+async function aftermath() {
+  const { id, me } = game,
+    won = w[2] === me + 1,
+    link = room;
+  modal(
+    won ? "Victoria" : "Derrota",
+    "options",
+    "<p>Contando a los que quedaron…</p>",
+  );
+  for (let n = 0; n < 40 && !link.finished; n++)
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  if (game?.id === id) home(true);
+}
 function menu() {
+  if (realm.on) return settings();
+  if (game.battle) return battleMenu();
   const ended = w[2] > 0,
     won = w[2] === game.me + 1,
     duel = !!game.link;
@@ -959,6 +1268,8 @@ function menu() {
   try {
     saved = JSON.parse(localStorage.getItem(saveKey()));
   } catch {}
+  const leaveButton =
+    '<button id="to-realm">' + icon(Home) + "Volver a tu provincia</button>";
   modal(
     ended
       ? won
@@ -972,24 +1283,14 @@ function menu() {
  <p>${maps[game.map][0]} · ${clock(w[1])}</p>
  ${ended ? "<p>" + (game.w[game.bases[won ? 1 - game.me : game.me]] === 5 ? (won ? "Tu rival abandonó o se rindió." : "Abandonaste la partida.") : won ? "Destruiste la comandancia rival." : "Cayó tu comandancia.") + "</p>" : '<button id="resume" class="primary">' + icon(Play) + "Continuar</button>"}
  ${accounts?.render() ?? ""}
- ${duel && !ended ? '<button id="surrender">' + icon(Flag) + "Rendirse</button>" : '<button id="new">' + icon(Flag) + "Nueva partida</button>"}
+ ${duel && !ended ? '<button id="surrender">' + icon(Flag) + "Rendirse</button>" : '<button id="new">' + icon(Flag) + "Otra práctica</button>"}
+ ${ended || !duel ? leaveButton : ""}
  ${ended || duel ? "" : '<button id="save">' + icon(Save) + "Guardar en este equipo</button>"}
  ${saved && (ended || !duel) ? '<button id="load">' + icon(FolderOpen) + "Cargar local · " + civs[saved.civ][0] + " · " + clock(saved.data[1]) + "</button>" : ""}
- <div class="scale-control">
-   <label for="ui-scale">Tamaño de interfaz</label>
-   <output id="ui-value" for="ui-scale"></output>
-   <input type="range" id="ui-scale" min="70" max="130" step="5">
-   <button id="ui-reset" type="button" aria-label="Restablecer tamaño de interfaz">Restablecer</button>
- </div>
- <button id="power" aria-pressed="${saving}">${icon(Gauge)}Ahorro de recursos: ${saving ? "sí, 30 cuadros" : "no, 60 cuadros"}</button>
- <button id="guide">${icon(BookOpen)}Cómo jugar</button>
- <button id="sound">${icon(audible ? Volume2 : VolumeX)}Sonido ${audible ? "activado" : "desactivado"}</button>
- `,
+ ${preferences()} `,
   );
-  accounts?.bind();
-  applyScale(uiScale, false);
-  $("#ui-scale").oninput = (e) => applyScale(e.target.valueAsNumber);
-  $("#ui-reset").onclick = () => applyScale(defaultScale);
+  bindPreferences(menu);
+  if ($("#to-realm")) $("#to-realm").onclick = () => home();
   if (!ended) {
     $("#resume").onclick = () => {
       if (paused) {
@@ -1010,21 +1311,6 @@ function menu() {
       };
   }
   if ($("#load")) $("#load").onclick = () => restore(saved);
-  $("#sound").onclick = () => {
-    audible = !audible;
-    menu();
-    play();
-  };
-  $("#power").onclick = () => {
-    saving = !saving;
-    try {
-      localStorage.setItem("caudillos-ahorro", saving ? "1" : "0");
-    } catch {}
-    applyPower();
-    world.resize();
-    menu();
-  };
-  $("#guide").onclick = guide;
   if ($("#new")) $("#new").onclick = () => configure();
   if ($("#surrender"))
     $("#surrender").onclick = (e) => {
@@ -1039,6 +1325,7 @@ function menu() {
     };
 }
 function guide() {
+  if (realm.on || game?.battle) return rules();
   modal(
     "Cómo jugar",
     "help",
@@ -1054,23 +1341,22 @@ function guide() {
   );
   $("#back").onclick = menu;
 }
+function rules() {
+  modal(
+    "Cómo jugar",
+    "help",
+    `<p>${icon(Castle)} Tu pueblo produce solo, aunque cierres el juego. Entrá un rato, ordená obras y tropa, y volvé después.</p>
+ <p>${icon(Pickaxe)} Tocá un edificio para ampliarlo. Podés tener dos obras a la vez. El galpón marca cuánto podés guardar.</p>
+ <p>${icon(Flag)} En el mapa, tocá bandoleros, pueblos o ciudades para atacar. La tropa tarda en llegar y puede volver con recursos.</p>
+ <p>${icon(Swords)} Cada batalla se puede dirigir en persona. Tenés dos horas para entrar desde que llegan. Si va uno solo, la IA maneja al otro. Si no va nadie, se resuelve por la fuerza de cada uno y un poco de suerte.</p>
+ <p>${icon(MousePointerClick)} En la batalla: arrastrá para seleccionar, clic derecho para mover o atacar. G selecciona a todos. Con el dedo, tocá la tropa y después el destino.</p>
+ <p>${icon(Castle)} Las ciudades históricas se conquistan y le dan ventajas a toda tu facción. Los pueblos sólo se saquean: nadie te puede quitar uno.</p>
+ <button id="back" class="primary">Volver</button>`,
+  );
+  $("#back").onclick = menu;
+}
 function configure(map = game?.map ?? 0, enemy = game?.civs[1 - game.me]) {
   const leader = accounts.player.caudillo;
-  const edit = () =>
-    editLeader({
-      accounts,
-      modal,
-      tile,
-      portrait,
-      done: () => configure(map, enemy),
-    });
-  if (!world) loadArt(needsDetail(saving)).catch(() => {});
-  if (!leader) return edit();
-  if (invite) {
-    const code = invite;
-    invite = "";
-    return openRoom({ code });
-  }
   const civ = leader.faction;
   document.documentElement.style.setProperty("--divisa", livery[civ].css);
   if (enemy === undefined || enemy === civ) enemy = civ < 2 ? 2 : 0;
@@ -1086,27 +1372,26 @@ function configure(map = game?.map ?? 0, enemy = game?.civs[1 - game.me]) {
     )
     .join("");
   modal(
-    "Prepará la escaramuza",
+    "Practicar una batalla",
     "setup",
     `
     <div class="commander">${portrait(leader.portrait)}
       <div><h2 id="full-name"></h2><span>${civs[civ][0]}. ${civs[civ][1]}</span><span>${skills[leader.skill][0]}. ${skills[leader.skill][1]}</span></div>
-      <button id="edit-leader">Editar caudillo</button>
     </div>
+    <p>Una escaramuza suelta, con economía propia. No cambia nada en tu provincia.</p>
     <h3>Campo de batalla</h3>
     <div class="choices maps">${maps.map(([name], i) => `<button class="${map === i ? "active" : ""}" aria-pressed="${map === i}">${plan(i)}${name}</button>`).join("")}</div>
     <p>${maps[map][1]}</p>
     <footer><label>Rival <select>${options}</select></label><button class="primary" id="start">Comenzar</button></footer>
     <button id="duel">${icon(Swords)}Jugar contra otra persona</button>
-    ${game ? "<p>Al comenzar se reemplaza la partida actual. Los cambios de facción y habilidad se aplican en partidas nuevas.</p>" : `<div class="links"><button id="profile">Mi cuenta · ${accounts.player.user}</button>${accounts.player.saved ? '<button id="continue-cloud">Cargar de la nube</button>' : ""}${local ? '<button id="local">Cargar local</button>' : ""}</div>`}`,
+    <div class="links"><button id="to-realm">Volver a tu provincia</button>${accounts.player.saved ? '<button id="continue-cloud">Cargar de la nube</button>' : ""}${local ? '<button id="local">Cargar local</button>' : ""}</div>`,
   );
   $("#full-name").textContent = leader.first + " " + leader.last;
-  $("#edit-leader").onclick = edit;
+  $("#to-realm").onclick = () => (realm.on ? close() : home());
   document
     .querySelectorAll(".maps button")
     .forEach((el, i) => (el.onclick = () => configure(i, enemy)));
   $("select").onchange = (e) => (enemy = Number(e.target.value));
-  if ($("#profile")) $("#profile").onclick = accounts.profile;
   if ($("#continue-cloud")) $("#continue-cloud").onclick = accounts.load;
   if ($("#local")) $("#local").onclick = () => restore(local);
   $("#start").onclick = () => launch(civ, map, enemy);
@@ -1165,15 +1450,13 @@ async function openRoom({ code, map = 0 }) {
         fail(text) {
           room = null;
           address("");
-          if (game?.link && !w[2]) game = w = null;
-          document.body.classList.toggle("entry", !game);
-          configure();
+          home();
           notice(text, 6000);
         },
       },
     });
   } catch (err) {
-    configure();
+    home();
     notice(err.message, 5000);
   }
 }
@@ -1197,10 +1480,16 @@ function waitingRoom(code) {
         "Copiá el código a mano. Esperando a tu rival…";
     }
   };
-  $("#cancel-room").onclick = () => {
-    leaveRoom();
-    configure();
-  };
+  $("#cancel-room").onclick = () => home();
+}
+async function catchUp(match, link) {
+  while (link.queue.length > 2 && !match.w[2]) {
+    $("#loading p").textContent = "Poniéndote al día con la partida…";
+    const until = performance.now() + 40;
+    while (performance.now() < until && link.advance(match));
+    match.events.length = 0;
+    await new Promise((resolve) => setTimeout(resolve));
+  }
 }
 // Builds the shared match and replays whatever was already played.
 async function joinField({ map, team, players }) {
@@ -1213,13 +1502,7 @@ async function joinField({ map, team, players }) {
   match.leaders = [a, b];
   match.link = link;
   address(link.code);
-  while (link.queue.length > 2 && !match.w[2]) {
-    $("#loading p").textContent = "Poniéndote al día con la partida…";
-    const until = performance.now() + 40;
-    while (performance.now() < until && link.advance(match));
-    match.events.length = 0;
-    await new Promise((resolve) => setTimeout(resolve));
-  }
+  await catchUp(match, link);
   if (link.over) return ($("#loading").hidden = true);
   start(match);
   link.ready();
@@ -1233,9 +1516,17 @@ $("#speed").onclick = () => {
   $("#speed").textContent = speed + "×";
   play();
 };
-$("#locate").onclick = () => center(game.bases[game.me]);
+const muster = () => {
+  if (game.battle) army();
+  else center(game.bases[game.me]);
+};
+$("#locate").onclick = muster;
 window.onkeydown = (e) => {
   const k = e.key.toLowerCase();
+  if (realm.on && $("#loading").hidden && !accounts.busy && !e.repeat) {
+    if (k === "escape") mode ? close() : realm.escape();
+    return;
+  }
   if (!game || e.repeat || accounts.busy || !$("#loading").hidden) return;
   if (k === "escape") {
     if (mode) {
@@ -1272,18 +1563,18 @@ window.onkeydown = (e) => {
           : "Esta partida es anterior a los caudillos",
       );
   }
-  if (k === "h") center(game.bases[game.me]);
-  if (k === "b") {
+  if (k === "h") muster();
+  if (k === "b" && !game.battle) {
     const i = game.all(game.me).find((i) => w[i] === 7);
     if (i) center(i);
   }
   if (k === "g") army();
-  if (k === "i") idle();
+  if (k === "i" && !game.battle) idle();
   if (k === "f1") {
     e.preventDefault();
     guide();
   }
-  const idx = k.length === 1 ? "qerty".indexOf(k) : -1;
+  const idx = k.length === 1 ? "qertyu".indexOf(k) : -1;
   if (idx >= 0) hotkeys[idx]?.run(e);
 };
 window.onkeyup = (e) => keys.delete(e.key.toLowerCase());
@@ -1313,7 +1604,12 @@ function frame(t) {
   const dt = last ? Math.min(0.2, (t - last) / 1000) : 0;
   last = t;
   // A match against a person goes on behind any open panel.
-  const link = game && !w[2] ? game.link : null;
+  if (realm.on) {
+    last = t;
+    return realm.frame(t);
+  }
+  if (!game) return;
+  const link = !w[2] ? game.link : null;
   if (!mode) {
     const down = (a, b) => Number(keys.has(a) || keys.has(b));
     const dx = down("d", "arrowright") - down("a", "arrowleft") + edge[0],
@@ -1323,10 +1619,18 @@ function frame(t) {
       world.z += (dz * dt * 15) / world.zoom;
       world.focus();
     }
+    if (escort) follow(dt);
     if (building) {
       const [x, z] = world.point(...pointer);
       world.preview(building, x, z, game.valid(building, x, z));
     }
+  }
+  if (link?.lost) {
+    // Drifted from the server's battle. Start again from its log.
+    const { id } = game;
+    link.close();
+    game = w = null;
+    return siege(id);
   }
   if (!mode || link) {
     if (link && link.queue.length > 30) {
@@ -1376,21 +1680,23 @@ function frame(t) {
       Math.min(1, timeAccumulator / 0.05),
     );
     bars();
-    production.track(
-      game,
-      world,
-      selected,
-      hover,
-      pointer,
-      drag,
-      previewIds?.length ?? 0,
-      building,
-    );
+    if (!game.battle)
+      production.track(
+        game,
+        world,
+        selected,
+        hover,
+        pointer,
+        drag,
+        previewIds?.length ?? 0,
+        building,
+      );
     if (t > refresh) {
       update();
       refresh = t + 90;
     }
-    if (w[2]) {
+    if (w[2] && game.battle) aftermath();
+    else if (w[2]) {
       if (room) {
         room.close();
         room = null;

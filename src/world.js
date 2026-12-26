@@ -25,7 +25,8 @@ const LEN = Math.hypot(38, 41),
 const STRIDE = 20,
   MAX = 4096;
 const HEIGHT = [
-  0, 1.55, 1.6, 1.75, 2.25, 3.4, 1.9, 2.3, 4.6, 0.7, 2, 2.6, 1.3, 1.3,
+  0, 1.55, 1.6, 1.75, 2.25, 3.4, 1.9, 2.3, 4.6, 0.7, 2, 2.6, 1.3, 1.3, 0,
+  2.1, 2,
 ];
 const SPRITE = [
   "",
@@ -42,6 +43,9 @@ const SPRITE = [
   "monte",
   "veta",
   "cantera",
+  "",
+  "galpon",
+  "pulperia",
 ];
 const KIND = ["", "peon", "lancero", "fusilero", "jinete"];
 const FRAME = { idle: 0, walk: 1, act: 9, die: 15 };
@@ -56,6 +60,14 @@ export const livery = [
 // Second colour of each faction, for a rival who leads the same one.
 const marfil = { css: "#d8cdb2", tint: [1.0, 0.95, 0.82] };
 livery.push(livery[4], marfil, marfil, livery[4], marfil);
+// Beyond the factions: the Empire of Brazil and people without a caudillo.
+export const EMPIRE = 10,
+  NOBODY = 11;
+livery.push(
+  { css: "#3f8f4f", tint: [0.35, 0.72, 0.28] },
+  { css: "#a39a86", tint: [0.78, 0.72, 0.6] },
+);
+const splats = [];
 // Criollo coats: alazán, zaino, oscuro, bayo, tobiano claro, colorado.
 const coats = [
   [0.78, 0.42, 0.22],
@@ -363,7 +375,7 @@ export class World {
     this.z = 14.65;
     this.zoom = 1;
     this.life = 0;
-    this.splat = splat(game.map);
+    this.splat = splats[game.map] ??= splat(game.map);
     this.chart = chartCanvas(game.map, this.splat);
     this.props = scenery(game);
     this.upload();
@@ -604,7 +616,7 @@ export class World {
       if (!w[i] || o.id !== w[i + 19]) {
         this.objects.delete(i);
         if (o.k <= 4) this.remains.push({ ...o, t: 0, life: 9 });
-        else if (o.k <= 8) {
+        else if (o.k <= 8 || o.k > 14) {
           this.remains.push({ ...o, t: 0, life: 60 });
           for (let n = 0; n < 16; n++)
             this.puff(

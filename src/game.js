@@ -79,6 +79,8 @@ export const names = [
   "Veta de oro",
   "Cantera",
   "Movilización",
+  "Galpón",
+  "Pulpería",
 ];
 export function unitName(kind, faction) {
   const c = civs[faction];
@@ -93,6 +95,11 @@ export function random(seed) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   };
+}
+/** The rules of the persistent world, straight from Blood. */
+export function rulebook(module) {
+  const { rule } = new WebAssembly.Instance(module).exports;
+  return (op, a = 0, b = 0, c = 0, d = 0, e = 0) => rule(op, a, b, c, d, e);
 }
 // Every rule of the match lives in the Blood engine. This class only shares its
 // memory with the interface and turns numbers into friendlier calls.
@@ -120,13 +127,33 @@ export class Game {
     if (!game.bases.every(Boolean)) throw new Error("Falta una comandancia");
     return game;
   }
+  /** Two armies of the persistent world, laid out by the server's numbers. */
+  static battle(module, setup, me) {
+    const game = new Game(module, setup[1], setup[0], setup[7], 0, {
+      me,
+      call: "deploy",
+      setup,
+    });
+    game.battle = true;
+    return game;
+  }
+  /** A settlement at peace, to look at. */
+  static village(module, { map, civ, hero, troops, levels }) {
+    const setup = new Array(24).fill(0);
+    setup.splice(0, 7, map, civ, 0, hero ? 1 : 0, ...troops);
+    setup.splice(14, 10, ...levels);
+    return new Game(module, civ, map, (civ + 1) % 5, 0, {
+      call: "village",
+      setup,
+    });
+  }
   constructor(
     module,
     civ = 0,
     map = 0,
     enemy = (civ + 1) % 5,
     skill = 0,
-    { me = 0, foe = -1 } = {},
+    { me = 0, foe = -1, call, setup } = {},
   ) {
     const engine = new WebAssembly.Instance(module).exports;
     const bytes = (WORLD + AUX) * 8 + GRID * 2;
@@ -164,7 +191,10 @@ export class Game {
     this.civs = [civ, enemy];
     this.events = [];
     // foe is the talent of a second person. Without one, Blood plays that side.
-    engine.start(ptr, WORLD, civ, map, enemy, skill, foe);
+    if (call) {
+      this.aux.set(setup, IDS);
+      engine[call](ptr, WORLD, aux, AUX);
+    } else engine.start(ptr, WORLD, civ, map, enemy, skill, foe);
     this.me = me;
     this.head = 4 + 12 * me;
     // Colours on screen. Two leaders of the same faction must not look alike.

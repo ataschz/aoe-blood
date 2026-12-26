@@ -101,7 +101,7 @@ svg {
   width: 100%;
   aspect-ratio: 1;
   background-repeat: no-repeat;
-  background-size: 600% 300%;
+  background-size: 600% 400%;
 }
 .retrato {
   background-image: var(--retratos);
@@ -1231,4 +1231,839 @@ kbd {
 }
 #join-room button:hover {
   background: #3a332a;
+}
+
+/* The persistent world: header, tabs, map and the board on the right */
+.reign #interface,
+.reign #leader-pin,
+.reign #route,
+.reign #marker,
+.reign #bars,
+.fighting #stock,
+.fighting #production,
+.fighting #route,
+.fighting #marker,
+.fighting #pause,
+.fighting #speed {
+  display: none !important;
+}
+.reign #loading:not([hidden]) button {
+  color: var(--hueso);
+  text-decoration: underline;
+}
+#realm {
+  position: absolute;
+  inset: 0;
+}
+#realm button,
+#realm select,
+#realm input,
+#realm label,
+#realm summary {
+  pointer-events: auto;
+}
+#pais {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+#pais:active {
+  cursor: grabbing;
+}
+#crown {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 44px;
+  display: flex;
+  align-items: stretch;
+  gap: 16px;
+  padding: 0 8px 0 14px;
+  background: var(--panel);
+  border-bottom: 1px solid #0c0a08;
+  box-shadow: 0 1px 7px #0007;
+  pointer-events: auto;
+}
+#r-leader {
+  display: flex;
+  align-self: flex-start;
+}
+#r-town {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--apagado);
+}
+#r-town select {
+  appearance: none;
+  max-width: 210px;
+  padding: 4px 2px;
+  background: none;
+  border: 0;
+  color: var(--hueso);
+  font: 700 19px var(--titulo);
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+#r-town option {
+  background: var(--panel);
+  font: 500 14px var(--texto);
+}
+#r-town:has(option:only-child) {
+  pointer-events: none;
+}
+#r-town:has(option:only-child) svg {
+  display: none;
+}
+#r-stock {
+  display: flex;
+  gap: 4px;
+  margin-left: 6px;
+}
+#r-stock > div {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 104px;
+  padding: 0 8px;
+}
+#r-stock .tile {
+  width: 32px;
+  flex-shrink: 0;
+}
+#r-stock svg {
+  color: var(--apagado);
+}
+#r-stock span {
+  display: grid;
+  line-height: 1.1;
+}
+#r-stock b {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+#r-stock small {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+#r-stock i:not(.tile) {
+  position: absolute;
+  inset: auto 8px 0;
+  height: 3px;
+  background: #a9c26a;
+  transform-origin: left;
+}
+#r-stock .full b {
+  color: #e8b45c;
+}
+#r-stock .full i:not(.tile) {
+  background: #e8b45c;
+}
+#r-stock .falling small {
+  color: #ef8a72;
+}
+#r-menu {
+  margin-left: auto;
+  padding: 0 10px;
+  color: var(--apagado);
+}
+#r-menu:hover {
+  color: var(--hueso);
+}
+#tabs {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: flex;
+  gap: 1px;
+  background: var(--hueco);
+  border-top: 3px solid var(--divisa);
+  box-shadow: 0 0 12px #0008;
+  pointer-events: auto;
+}
+#tabs button {
+  position: relative;
+  width: 96px;
+  height: 62px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  background: var(--alto);
+  color: var(--apagado);
+  font-size: 13px;
+}
+#tabs button:hover {
+  color: var(--hueso);
+}
+#tabs button[aria-pressed="true"] {
+  background: var(--panel);
+  color: var(--hueso);
+  font-weight: 700;
+}
+#tabs b {
+  position: absolute;
+  left: calc(50% + 8px);
+  top: 6px;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #d2452f;
+  color: #fff;
+  font-size: 12px;
+}
+.landing #tabs,
+.landing #r-town,
+.landing #r-stock {
+  display: none;
+}
+
+/* Names over the buildings */
+#plots {
+  position: absolute;
+  isolation: isolate;
+}
+#plots button {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  background: #171411e0;
+  font-size: 12px;
+  white-space: nowrap;
+}
+#plots button b {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
+  background: var(--alto);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+#plots button span {
+  padding: 0 8px;
+}
+#plots button time {
+  padding: 0 8px 0 0;
+  font-size: 12px;
+  color: #e8b45c;
+}
+#plots .ready b {
+  background: var(--hueso);
+  color: var(--tinta);
+}
+#plots .doing b {
+  background: #e8b45c;
+  color: var(--tinta);
+}
+#plots .doing b svg {
+  color: inherit;
+}
+#plots .empty:not(.doing) {
+  background: #171411a0;
+  color: #d3c9b5;
+}
+#plots button:hover,
+#plots .chosen {
+  z-index: 1;
+  outline: 2px solid var(--hueso);
+}
+
+/* The board */
+#board {
+  position: absolute;
+  right: 0;
+  top: 45px;
+  bottom: 0;
+  width: 312px;
+  padding: 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--panel);
+  border-left: 1px solid #0c0a08;
+  box-shadow: 0 0 12px #0008;
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+#board.busy {
+  cursor: progress;
+}
+#board.busy button {
+  pointer-events: none;
+}
+#board h2 {
+  font-size: 23px;
+  overflow-wrap: anywhere;
+}
+#board h3 {
+  margin-bottom: 6px;
+}
+#board p {
+  margin: 10px 0;
+  font-size: 13px;
+  color: #d3c9b5;
+}
+#board header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding-right: 24px;
+}
+#board header .tile {
+  width: 72px;
+  flex-shrink: 0;
+  background-color: #4a4437;
+}
+#board header small {
+  display: block;
+  margin-top: 3px;
+  line-height: 1.35;
+}
+#board section,
+#board form.army {
+  margin-top: 18px;
+}
+#board section:first-child {
+  margin-top: 0;
+}
+#board .back {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  z-index: 1;
+  padding: 6px;
+  color: var(--apagado);
+}
+#board .back:hover {
+  color: var(--hueso);
+}
+#board time {
+  padding: 0;
+  font-size: 13px;
+}
+.step {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--linea);
+  font-size: 13px;
+}
+.step span {
+  color: var(--apagado);
+}
+.step b {
+  text-align: right;
+}
+.price {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 4px 0 10px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.price span,
+.party span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.price .tile {
+  width: 24px;
+}
+.price .lack {
+  color: #ef8a72;
+}
+.party {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-weight: 700;
+}
+.party .tile {
+  width: 34px;
+}
+#board .go {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  background: var(--hueso);
+  color: var(--tinta);
+  border-radius: 3px;
+  font-weight: 700;
+}
+#board .go:hover {
+  background: #fff;
+}
+#board .go small {
+  color: #5d5446;
+  font-variant-numeric: tabular-nums;
+}
+#board .go:disabled {
+  background: var(--alto);
+  color: var(--apagado);
+  cursor: default;
+}
+#board .go:disabled small {
+  color: inherit;
+}
+#board .why {
+  color: var(--apagado);
+}
+#board .why:empty {
+  display: none;
+}
+.quiet {
+  margin-top: 8px;
+  color: var(--apagado);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  font-size: 13px;
+}
+.line[data-go] {
+  cursor: pointer;
+}
+.line svg {
+  color: var(--apagado);
+}
+.line .tile {
+  width: 24px;
+}
+.line span {
+  flex: 1;
+}
+.line time {
+  color: #e8b45c;
+}
+.advice {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--alto);
+  border-left: 3px solid var(--divisa);
+  text-align: left;
+}
+.advice:hover {
+  background: #3a332a;
+}
+.advice small {
+  display: block;
+}
+.alarm {
+  display: flex;
+  gap: 10px;
+  margin: 0 0 14px !important;
+  padding: 12px;
+  background: #4c1f18;
+}
+.alarm > div {
+  flex: 1;
+}
+.alarm small {
+  display: block;
+  margin-bottom: 10px;
+  color: #e6cfc3;
+}
+.alarm time {
+  color: #fff;
+}
+.alarm .quiet {
+  color: #e6cfc3;
+}
+.chief {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.chief .retrato {
+  width: 62px;
+  flex-shrink: 0;
+}
+.recruit {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  gap: 6px 12px;
+  align-items: center;
+  padding-top: 14px;
+  border-top: 1px solid var(--linea);
+}
+.recruit > .tile {
+  width: 48px;
+}
+.recruit h3 {
+  margin: 0 !important;
+}
+.recruit > :not(.tile, .tile + div) {
+  grid-column: 1/-1;
+}
+.recruit .price {
+  margin: 0;
+}
+.recruit.off {
+  opacity: 0.65;
+}
+.recruit small {
+  display: block;
+  line-height: 1.35;
+}
+.count {
+  display: grid;
+  grid-template-columns: 64px auto 1fr;
+  gap: 8px;
+  align-items: center;
+}
+.count button:not(.go),
+.army label button {
+  color: var(--apagado);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 13px;
+}
+#board input:not([type="checkbox"], [type="radio"]),
+#board select {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 9px;
+  background: var(--hueco);
+  border: 1px solid var(--linea);
+  border-radius: 3px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#board form:not(.army, .inline, .swap) > label {
+  display: block;
+  margin: 10px 0;
+  font-size: 13px;
+  color: var(--apagado);
+}
+#board form:not(.army, .inline, .swap) > label > * {
+  margin-top: 4px;
+  color: var(--hueso);
+}
+.army > label:not(.check) {
+  display: grid;
+  grid-template-columns: 34px 1fr 64px 56px;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 13px;
+}
+.army label button {
+  text-align: left;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 0;
+  font-size: 13px;
+}
+#board input[type="checkbox"],
+#board input[type="radio"] {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--hueso);
+}
+.stance {
+  margin: 6px 0 12px;
+  padding: 0;
+  border: 0;
+}
+.stance legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-weight: 700;
+}
+.stance label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 13px;
+}
+#board .inline {
+  display: flex;
+  gap: 8px;
+  margin-top: 18px;
+}
+.inline button:not(.go) {
+  padding: 0 12px;
+  background: var(--alto);
+  border-radius: 3px;
+}
+#board .inline .go {
+  width: auto;
+}
+.swap {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.swap .go {
+  grid-column: 1/-1;
+}
+
+/* Reports */
+#news {
+  position: absolute;
+  inset: 45px 312px 0 0;
+  padding: 28px 36px 100px;
+  overflow: auto;
+  background: var(--tinta);
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+#news > * {
+  max-width: 680px;
+}
+#news h1 {
+  margin-bottom: 18px;
+}
+#news details {
+  border-top: 1px solid var(--linea);
+  padding: 0 2px;
+}
+#news summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  cursor: pointer;
+  list-style: none;
+}
+#news summary small {
+  white-space: nowrap;
+}
+#news .fresh summary span {
+  font-weight: 700;
+}
+#news .won summary span:before,
+#news .lost summary span:before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 10px;
+  background: #a9c26a;
+}
+#news .lost summary span:before {
+  background: #d2452f;
+}
+#news details > :last-child:not(summary) {
+  margin-bottom: 16px;
+}
+#news table {
+  width: 100%;
+  margin-bottom: 12px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+#news th,
+#news td {
+  padding: 5px 8px 5px 0;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+#news thead th {
+  color: var(--apagado);
+  font-weight: 500;
+}
+#news p {
+  color: #d3c9b5;
+  margin-bottom: 4px;
+}
+
+/* A battle: who is still standing, in place of the resources */
+#tally {
+  display: none;
+}
+.fighting #tally {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+#tally > div,
+#tally span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+#tally > div {
+  gap: 10px;
+}
+#tally .tile {
+  width: 32px;
+}
+#tally b {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1160px) {
+  #r-stock > div {
+    min-width: 0;
+    padding: 0 5px;
+  }
+  #r-stock .tile {
+    width: 26px;
+  }
+  #r-town select {
+    max-width: 130px;
+  }
+}
+@media (max-width: 860px) {
+  #crown {
+    gap: 6px;
+    padding: 0 2px 0 8px;
+  }
+  #r-town {
+    position: absolute;
+    left: 46px;
+    top: 48px;
+    padding: 0 8px;
+    background: #171411d0;
+  }
+  #r-town select {
+    font-size: 17px;
+  }
+  #r-stock {
+    flex: 1;
+    justify-content: space-between;
+    margin: 0;
+    gap: 0;
+  }
+  #r-stock > div {
+    padding: 0 2px;
+    gap: 3px;
+  }
+  #r-stock .tile {
+    width: 22px;
+  }
+  #r-stock b {
+    font-size: 13px;
+  }
+  #r-stock i:not(.tile) {
+    inset: auto 3px 0;
+  }
+  #r-stock svg {
+    display: none;
+  }
+  #plots button span {
+    padding: 0 6px;
+  }
+  #tally {
+    flex: 1;
+    gap: 14px !important;
+  }
+  #tally small {
+    display: none;
+  }
+  #tally .tile {
+    width: 24px;
+  }
+}
+@media (max-width: 860px) and (orientation: portrait) {
+  #tabs {
+    right: 0;
+    height: 56px;
+  }
+  #tabs button {
+    flex: 1;
+    width: auto;
+    height: 53px;
+  }
+  /* The board becomes a sheet over the tabs. */
+  #board {
+    left: 0;
+    top: auto;
+    bottom: 56px;
+    width: auto;
+    max-height: 32%;
+    padding: 12px 14px;
+    border: 0;
+    border-top: 1px solid #4a4136;
+  }
+  .boarded #board,
+  .landing #board {
+    max-height: 60%;
+  }
+  .landing #board {
+    bottom: 0;
+  }
+  #board header .tile {
+    width: 54px;
+  }
+  #news {
+    inset: 45px 0 56px;
+    padding: 20px 16px 40px;
+  }
+  #news ~ #board {
+    transition: none;
+  }
+  #realm:has(#news:not([hidden])) #board {
+    display: none;
+  }
+}
+@media (max-width: 860px) and (orientation: landscape) {
+  #board {
+    width: 270px;
+    padding: 12px;
+  }
+  #tabs button {
+    width: 84px;
+    height: 50px;
+    gap: 2px;
+    font-size: 12px;
+  }
+  #news {
+    padding: 16px 16px 70px;
+  }
+}
+@media (max-width: 480px) {
+  #tally {
+    gap: 8px !important;
+  }
+  #tally > div,
+  #tally span {
+    gap: 3px;
+  }
+  #tally > div + div {
+    padding-left: 8px;
+    border-left: 1px solid #4a4136;
+  }
+  #tally .tile {
+    width: 20px;
+  }
+  #tally b {
+    font-size: 14px;
+  }
+  #r-stock small {
+    display: none;
+  }
+  #plots button:not(.doing, .chosen) span {
+    display: none;
+  }
 }

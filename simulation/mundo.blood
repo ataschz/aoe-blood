@@ -1,0 +1,263 @@
+/// The persistent world: what things cost, how long they take and what the land
+/// holds. The server and the browser read these same rules, so neither can
+/// disagree with the other. Buildings: 0 comandancia, 1 chacra, 2 aserradero,
+/// 3 mina, 4 cantera, 5 galpón, 6 casas, 7 cuartel, 8 mangrullo, 9 pulpería.
+/// Troops: 2 lancer, 3 rifleman, 4 rider, 5 settlers' cart.
+namespace dominios
+
+const TOP: f64 = 10.0
+const CITIES: u64 = 36
+const PROVINCES: u64 = 26
+/// From this province on, the land is the Empire's. No caudillo settles there.
+const EMPIRE: u64 = 24
+const COST: [f64; 40] = [
+    120.0,160.0,60.0,120.0,
+    40.0,90.0,30.0,40.0,
+    60.0,40.0,30.0,50.0,
+    80.0,100.0,20.0,60.0,
+    60.0,90.0,40.0,20.0,
+    40.0,120.0,30.0,80.0,
+    60.0,100.0,20.0,40.0,
+    120.0,130.0,80.0,100.0,
+    50.0,140.0,60.0,130.0,
+    90.0,110.0,90.0,60.0
+]
+/// Seconds that the first level takes.
+const WORK: [f64; 10] = [100.0,60.0,60.0,75.0,70.0,70.0,50.0,120.0,110.0,130.0]
+/// Comandancia level that each building asks for.
+const NEEDS: [f64; 10] = [0.0,0.0,0.0,0.0,0.0,1.0,1.0,2.0,2.0,3.0]
+
+fn power(b: f64, n: f64) -> f64 {
+    let v: f64 = 1.0
+    let i: f64 = 0.0
+    while i < n { v *= b; i += 1.0 }
+    v
+}
+fn tidy(v: f64, step: f64) -> f64 { std.f64.floor(v/step+0.5)*step }
+
+/// Price of raising building b to a level, in resource r.
+fn works(b: u64, level: f64, r: u64) -> f64 { tidy(COST[b*4+r]*power(1.58,level-1.0),5.0) }
+fn span(b: u64, level: f64, home: f64) -> f64 {
+    std.f64.floor(WORK[b]*power(1.86,level-1.0)*(1.0-0.04*std.num.max(0.0,home-1.0)))
+}
+/// Units of resource r per hour before the troops eat.
+fn harvest(r: f64, level: f64, civ: f64, skill: f64, extra: f64) -> f64 {
+    let v: f64 = if level <= 0.0 { 25.0 } else { 70.0*power(1.4,level-1.0) }
+    if r == 0.0 && civ == 2.0 { v *= 1.5 }
+    if r == 1.0 && civ == 3.0 { v *= 1.2 }
+    if r == 2.0 && civ == 4.0 { v *= 1.2 }
+    if r == 1.0 && skill == 1.0 { v *= 1.1 }
+    std.f64.floor(v*(1.0+extra))
+}
+fn storage(level: f64) -> f64 { tidy(900.0*power(1.45,level),50.0) }
+fn hidden(level: f64) -> f64 { tidy(120.0*power(1.34,level),10.0) }
+fn housing(houses: f64, home: f64) -> f64 { 6.0+10.0*houses+4.0*home }
+fn ration(k: f64) -> f64 { if k == 4.0 { 4.0 } else if k == 5.0 { 6.0 } else { 2.0 } }
+fn recruit(k: f64, r: u64, civ: f64) -> f64 {
+    if k == 5.0 { return 800.0 }
+    price(k,r,civ)*2.0
+}
+fn drill(k: f64, barracks: f64) -> f64 {
+    let base: f64 = if k == 2.0 { 80.0 } else if k == 3.0 { 105.0 } else if k == 4.0 { 200.0 } else { return 1500.0 }
+    std.f64.floor(base*(1.0-0.06*std.num.max(0.0,barracks-1.0)))
+}
+/// Barracks level a troop asks for. The cart asks it of the comandancia.
+fn rank(k: f64) -> f64 { if k == 3.0 { 2.0 } else if k == 4.0 { 4.0 } else if k == 5.0 { 5.0 } else { 1.0 } }
+fn burden(k: f64) -> f64 { if k == 4.0 { 75.0 } else { 45.0 } }
+/// Seconds per cell on the march. A trade cart is kind 0.
+fn march_pace(k: f64, civ: f64, guide: f64) -> f64 {
+    let v: f64 = if k == 4.0 { 95.0 } else if k == 5.0 { 180.0 } else if k == 0.0 { 75.0 } else { 150.0 }
+    if civ == 3.0 { v /= 1.15 }
+    if guide == 3.0 { v /= 1.1 }
+    v
+}
+
+fn tract(x: f64, y: f64) -> u64 {
+    if !(x >= 0.0 && y >= 0.0 && x < COLS.to_f64() && y < ROWS.to_f64()) { return 0 }
+    COUNTRY[y.to_u64()*COLS+x.to_u64()].to_u64()
+}
+/// Number of the city that stands on a cell, or 0.
+fn city(x: f64, y: f64) -> f64 {
+    for n in 0..CITIES {
+        if CITY_X[n].to_f64() == x && CITY_Y[n].to_f64() == y { return n.to_f64()+1.0 }
+    }
+    0.0
+}
+/// Strength of the outlaw band that roams a cell, 0 where there is none.
+fn band(x: f64, y: f64) -> f64 {
+    let p = tract(x,y)%32
+    if p == 0 || p > PROVINCES || city(x,y) > 0.0 { return 0.0 }
+    let seed = dice(dice(dice(y.to_u64()*977+x.to_u64()*131+7)))
+    if (seed/65536)%1000 >= 45 { return 0.0 }
+    let luck = (dice(seed)/65536)%100
+    // Beyond the border these are imperial patrols.
+    if p >= EMPIRE { return if luck < 50 { 3.0 } else if luck < 80 { 4.0 } else { 5.0 } }
+    if luck < 42 { 1.0 } else if luck < 68 { 2.0 } else if luck < 85 { 3.0 } else if luck < 95 { 4.0 } else { 5.0 }
+}
+/// Whether a caudillo may found a settlement on a cell.
+fn vacant(x: f64, y: f64) -> bool {
+    let p = tract(x,y)%32
+    p > 0 && p < EMPIRE && city(x,y) == 0.0 && band(x,y) == 0.0
+}
+const BAND: [f64; 15] = [3.0,0.0,0.0, 5.0,3.0,0.0, 9.0,6.0,2.0, 14.0,11.0,6.0, 22.0,18.0,12.0]
+fn outlaws(level: f64, k: f64) -> f64 {
+    if level < 1.0 || level > 5.0 || k < 2.0 || k > 4.0 { return 0.0 }
+    BAND[(level.to_u64()-1)*3+k.to_u64()-2]
+}
+fn plunder(level: f64) -> f64 { tidy(110.0*power(1.75,level-1.0),10.0) }
+/// The cities of the conquest wait for a caudillo to claim them. Their weight,
+/// 1 to 5, sets the militia that tests him and what the city is worth.
+const WEIGHT: [f64; 36] = [
+    4.0,2.0,1.0,2.0,4.0,2.0,2.0,3.0,1.0,1.0,2.0,3.0,1.0,4.0,3.0,3.0,2.0,3.0,4.0,2.0,2.0,4.0,2.0,5.0,5.0,5.0,
+    1.0,1.0,2.0,1.0,3.0,1.0,1.0,1.0,1.0,4.0
+]
+/// What it lends to every caudillo of the faction that holds it: 0 food, 1 wood,
+/// 2 gold, 3 stone, 4 faster training, 5 faster marches.
+const GIFT: [f64; 36] = [
+    2.0,0.0,1.0,1.0,4.0,5.0,5.0,4.0,3.0,4.0,0.0,0.0,4.0,3.0,1.0,2.0,0.0,4.0,2.0,1.0,3.0,4.0,1.0,0.0,2.0,2.0,
+    5.0,0.0,2.0,3.0,5.0,0.0,5.0,1.0,3.0,3.0
+]
+const MILITIA: [f64; 15] = [8.0,4.0,0.0, 16.0,11.0,4.0, 26.0,20.0,10.0, 36.0,30.0,18.0, 48.0,40.0,22.0]
+fn garrison(n: f64, k: f64) -> f64 {
+    if n < 1.0 || n > CITIES.to_f64() || k < 2.0 || k > 4.0 { return 0.0 }
+    MILITIA[(WEIGHT[n.to_u64()-1].to_u64()-1)*3+k.to_u64()-2]
+}
+/// Share gained by a faction whose cities of one gift add up to some weight.
+fn boost(weight: f64) -> f64 { std.num.min(0.3,0.02*weight) }
+/// The most a field can hold: marching army and defence.
+const ARMY: f64 = 90.0
+const WALLS: f64 = 110.0
+/// Battlefield that matches the land of a cell.
+fn scene(x: f64, y: f64) -> f64 {
+    let t = tract(x,y)/32
+    if t == 2 { return 2.0 }
+    if t == 3 { return if (x+y).to_u64()%2 == 0 { 0.0 } else { 3.0 } }
+    1.0
+}
+
+/// How strong one side is on paper. The numbers come from thousands of battles
+/// between lieutenants, so staying away is neither a penalty nor a trick.
+fn might(aux: [f64], s: u64) -> f64 {
+    let civ = aux[s]
+    let hero = if aux[s+2] > 0.0 { 1.13 } else { 0.0 }
+    let v = aux[s+3]
+    v += aux[s+4]*0.57*(if civ == 1.0 { 1.26 } else { 1.0 })
+    v += (aux[s+5]+hero)*1.24*(if civ == 0.0 { 1.16 } else { 1.0 })
+    if aux[s+2] > 0.0 && aux[s+1] == 2.0 { v *= 1.1 }
+    v
+}
+/// Survivors of the winning side, written from slot t: three troops and the
+/// leader. Lancers go first into the fight and pay for it.
+fn remain(mut aux: [f64], s: u64, t: u64, kept: f64, fate: f64) {
+    let total = aux[s+3]+aux[s+4]+aux[s+5]
+    let weight = aux[s+3]*1.4+(aux[s+4]+aux[s+5])*0.6
+    let lost = if weight > 0.0 { (1.0-kept)*total/weight } else { 0.0 }
+    let left: f64 = 0.0
+    for k in 0..3u64 {
+        let share = std.num.min(1.0,lost*(if k == 0 { 1.4 } else { 0.6 }))
+        aux[t+k] = std.f64.floor(aux[s+3+k]*(1.0-share)+0.5)
+        left += aux[t+k]
+    }
+    aux[t+3] = if aux[s+2] > 0.0 && fate < std.f64.sqrt(kept) { 1.0 } else { 0.0 }
+    if left+aux[t+3] > 0.0 { return }
+    for k in 0..3u64 { if aux[s+3+k] > 0.0 { aux[t+k] = 1.0; return } }
+    aux[t+3] = 1.0
+}
+/// A battle nobody came to lead. It reads the same setup as deploy and three
+/// rolls of luck from 0 to 1, and writes from slot 24 who won and who is left.
+/// Luck moves each side by up to 15 %: enough to turn an even fight, no more.
+@export("reckon")
+pub fn reckon(mut aux: [f64], luck: f64, chance: f64, fate: f64) -> f64 {
+    let t = IDS+24
+    for n in 0..9u64 { aux[t+n] = 0.0 }
+    let attack = might(aux,IDS+1)*0.94*(0.85+0.3*luck)
+    let walls = if aux[IDS+13] > 0.0 { std.f64.ceil(aux[IDS+22]/2.0)*1.31 } else { 0.0 }
+    let defence = (might(aux,IDS+7)+walls)*(0.85+0.3*chance)
+    let won = attack > defence
+    let ratio = if won { attack/std.num.max(0.01,defence) } else { defence/std.num.max(0.01,attack) }
+    let toll: f64 = if !won && walls > 0.0 { 0.82 } else { 0.53 }
+    let kept = 1.0-toll/(ratio*std.f64.sqrt(ratio))
+    if won { remain(mut aux,IDS+1,t+1,kept,fate) }
+    else {
+        remain(mut aux,IDS+7,t+5,kept,fate)
+        // A few of the attackers always find the way home.
+        for k in 0..3u64 { aux[t+1+k] = std.f64.floor(aux[IDS+4+k]*0.06+0.4) }
+    }
+    aux[t] = if won { 1.0 } else { 0.0 }
+    aux[t]
+}
+
+@export("rule")
+pub fn rule(op: u32, a: f64, b: f64, c: f64, d: f64, e: f64) -> f64 {
+    if op == 1 { return if a < 10.0 && b >= 1.0 && b <= TOP { works(a.to_u64(),b,c.to_u64()%4) } else { -1.0 } }
+    if op == 2 { return if a < 10.0 && b >= 1.0 && b <= TOP { span(a.to_u64(),b,c) } else { -1.0 } }
+    if op == 3 { return harvest(a,b,c,d,e) }
+    if op == 4 { return storage(a) }
+    if op == 5 { return hidden(a) }
+    if op == 6 { return housing(a,b) }
+    if op == 7 { return ration(a) }
+    if op == 8 { return recruit(a,b.to_u64()%4,c) }
+    if op == 9 { return drill(a,b) }
+    if op == 10 { return rank(a) }
+    if op == 11 { return burden(a) }
+    if op == 12 { return march_pace(a,b,c) }
+    if op == 13 { return tract(a,b).to_f64() }
+    if op == 14 { return city(a,b) }
+    if op == 15 { return band(a,b) }
+    if op == 16 { return outlaws(a,b) }
+    if op == 17 { return plunder(a) }
+    if op == 18 { return scene(a,b) }
+    if op == 19 { return if a < 10.0 { NEEDS[a.to_u64()] } else { 99.0 } }
+    // What a pulpería hands over for each unit, and what its carts can move.
+    if op == 20 { return 0.5+0.03*a }
+    if op == 21 { return 600.0*a }
+    if op == 22 { return if a >= 1.0 && a <= CITIES.to_f64() { (if b == 0.0 { CITY_X[a.to_u64()-1] } else { CITY_Y[a.to_u64()-1] }).to_f64() } else { -1.0 } }
+    if op == 24 { return if vacant(a,b) { 1.0 } else { 0.0 } }
+    if op == 25 { return garrison(a,b) }
+    if op == 26 { return if a == 0.0 { ARMY } else { WALLS } }
+    if op == 27 { return if a >= 1.0 && a <= CITIES.to_f64() { GIFT[a.to_u64()-1] } else { -1.0 } }
+    if op == 28 { return if a >= 1.0 && a <= CITIES.to_f64() { WEIGHT[a.to_u64()-1] } else { 0.0 } }
+    if op == 29 { return boost(a) }
+    // Extra share in a province for whoever rules the city that heads it.
+    if op == 30 { return 0.25 }
+    // Volunteers of kind b that join the first caudillo to claim city a.
+    if op == 31 { return if a >= 1.0 && a <= CITIES.to_f64() { WEIGHT[a.to_u64()-1]*(if b == 2.0 { 3.0 } else if b == 3.0 { 2.0 } else { 0.0 }) } else { 0.0 } }
+    if op == 23 { return if a == 0.0 { COLS.to_f64() } else { ROWS.to_f64() } }
+    0.0
+}
+
+test "Growth costs more every level and the cities stand in their provinces" {
+    for b in 0..10u64 {
+        assert works(b,5.0,1) > works(b,4.0,1)
+        assert span(b,5.0,1.0) > span(b,5.0,8.0)
+    }
+    assert harvest(0.0,3.0,2.0,1.0,0.0) > harvest(0.0,3.0,0.0,1.0,0.0)
+    for n in 0..CITIES {
+        let x = CITY_X[n].to_f64()
+        let y = CITY_Y[n].to_f64()
+        assert n >= PROVINCES || tract(x,y)%32 == n+1
+        assert garrison(n.to_f64()+1.0,2.0) > 0.0
+        assert band(x,y) == 0.0
+    }
+    assert tract(-1.0,0.0) == 0
+    assert tract(400.0,0.0) == 0
+}
+
+test "Luck decides an even battle and never a hopeless one" {
+    let aux = Vec.filled<f64>(9600,0.0)
+    aux[IDS+4] = 20.0
+    aux[IDS+10] = 19.0
+    assert reckon(mut aux,0.9,0.1,0.5) == 1.0
+    assert aux[IDS+25] > 0.0 && aux[IDS+25] < 20.0
+    assert aux[IDS+29] == 0.0
+    assert reckon(mut aux,0.1,0.9,0.5) == 0.0
+    assert aux[IDS+29] > 0.0
+    aux[IDS+4] = 5.0
+    aux[IDS+10] = 50.0
+    assert reckon(mut aux,1.0,0.0,0.5) == 0.0
+    // The victor keeps at least one soldier.
+    aux[IDS+4] = 1.0
+    aux[IDS+10] = 1.0
+    assert reckon(mut aux,0.8,0.2,0.5) == 1.0
+    assert aux[IDS+25] == 1.0
+}

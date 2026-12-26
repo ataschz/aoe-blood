@@ -28,6 +28,7 @@ fn size(k: f64) -> f64 {
     if k == 7.0 { return 2.0 }
     if k == 8.0 { return 1.03 }
     if k == 9.0 { return 1.7 }
+    if k == 15.0 || k == 16.0 { return 1.9 }
     1.28
 }
 fn life(k: f64) -> f64 {
@@ -40,6 +41,7 @@ fn life(k: f64) -> f64 {
     if k == 7.0 { return 750.0 }
     if k == 8.0 { return 520.0 }
     if k == 9.0 { return 600.0 }
+    if k == 15.0 || k == 16.0 { return 700.0 }
     1800.0
 }
 fn spawn(mut w: [f64], k: f64, team: f64, x: f64, z: f64) -> u64 {
@@ -298,6 +300,8 @@ fn act(mut w: [f64], i: u64, dt: f64) {
                 if (k == 4.0 && civ == 0.0) || (k == 3.0 && civ == 1.0) { power *= 1.35 }
                 if w[h+5] == 2.0 { power *= 1.2 }
                 if k == 2.0 && w[j] == 4.0 { power *= 1.6 }
+                // Battles between armies are fought at a pace a person can lead.
+                if battle(w) { power *= 0.6 }
                 if ranged { shoot(mut w,i,j,power,d) } else { w[j+4] -= power }
                 w[i+10] = if ranged { 1.45 } else { 1.05 }
                 w[i+18] = 3.0
@@ -422,7 +426,8 @@ fn report(mut aux: [f64], what: f64, x: f64, z: f64, k: f64) -> u64 {
 pub fn advance(mut w: [f64], mut aux: [f64], mut g: [u16], dt: f64) -> f64 {
     aux[EVENTS] = 0.0
     if w[2] != 0.0 { return w[2] }
-    if w[1] >= w[29] {
+    if battle(w) { command_battle(mut w) }
+    else if w[1] >= w[29] {
         w[29] = w[1]+6.0
         if command_rival(mut w,mut aux) { report(mut aux,1.0,0.0,0.0,0.0) }
     }
@@ -467,6 +472,7 @@ pub fn advance(mut w: [f64], mut aux: [f64], mut g: [u16], dt: f64) -> f64 {
         }
         i += 24
     }
+    if battle(w) { verdict(mut w) }
     w[2]
 }
 
@@ -491,6 +497,12 @@ pub fn command(mut w: [f64], op: u32, a: f64, b: f64, c: f64, d: f64) -> f64 {
     if op == 9 { return if site(w,a,b,c) { 1.0 } else { 0.0 } }
     if op == 10 { return if land(map_of(w),a,b,c) { 1.0 } else { 0.0 } }
     if op == 11 { return shore(a,b,c) }
+    if op == 12 {
+        let n: f64 = 0.0
+        let j: u64 = 32
+        while j < w[0].to_u64() { if w[j] == a && w[j+1] == b { n += 1.0 }; j += 24 }
+        return n
+    }
     let i = a.to_u64()
     if op == 8 { return cancel_training(mut w,i,b.to_u64()) }
     if w[i] == 5.0 || w[i] == 7.0 { return rally(mut w,i,b.to_u64(),c,d,op == 6) }

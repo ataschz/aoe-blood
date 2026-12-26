@@ -109,6 +109,7 @@ export function chartCanvas(map, data) {
 export function scenery(game) {
   const { map, w } = game,
     r = random(218),
+    bases = game.bases.filter(Boolean),
     props = [];
   const add = (name, x, z, scale = 1, flat = false) =>
     props.push({ name, x, z, scale, flat, flip: false, hidden: false });
@@ -173,7 +174,8 @@ export function scenery(game) {
     }
     if (path < 0.9 || near(x, z, 0.7)) continue;
     const base = Math.min(
-      ...game.bases.map((j) => Math.hypot(x - w[j + 2], z - w[j + 3])),
+      99,
+      ...bases.map((j) => Math.hypot(x - w[j + 2], z - w[j + 3])),
     );
     if (q < 0.012 * (fertile > 0.62 ? 4 : 0.6) && base > 11 && !near(x, z, 1.6))
       add(pick(trees), x, z, 0.72 + r() * 0.4);
@@ -195,7 +197,7 @@ export function scenery(game) {
       );
   }
   // Shade around each comandancia, clear of the working areas.
-  for (const i of game.bases) {
+  for (const i of bases) {
     const s = w[i + 1] ? -1 : 1;
     for (const [x, z, name, k] of [
       [-9.6, -5.4, "arbol1", 0.95],
