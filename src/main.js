@@ -1673,6 +1673,8 @@ document.onvisibilitychange = () => {
 // How well it runs goes to the server every few minutes, and on leaving.
 let told = 0;
 function tell(least) {
+  // A browser run by a test says nothing about how it goes for people.
+  if (navigator.webdriver) return;
   const now = Date.now();
   if (now - told < 60_000) return;
   const sample = meter.harvest(least);
