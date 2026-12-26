@@ -25,7 +25,10 @@ try {
 let ctx,
   bus = {},
   mood = null,
-  tune = null,
+  player, // one <audio> for all the music: iPhones unlock each one by touch
+  volume,
+  tune = null, // name of the piece on the player
+  url = "",
   tuneTimer,
   lastTune = "",
   beds = {},
@@ -48,6 +51,13 @@ function wake() {
       bus[k].gain.value = wanted[k] ? LEVEL[k] : 0;
       bus[k].connect(ctx.destination);
     }
+    // Leaves alone whatever the person is already listening to.
+    if (navigator.audioSession) navigator.audioSession.type = "ambient";
+    player = new Audio(clickSrc);
+    volume = ctx.createGain();
+    volume.gain.value = 0;
+    ctx.createMediaElementSource(player).connect(volume).connect(bus.musica);
+    player.play().catch(() => {});
     begin();
   }
   if (ctx.state === "suspended" && !document.hidden)
@@ -58,11 +68,11 @@ for (const e of ["pointerup", "keydown"])
 document.addEventListener("visibilitychange", () => {
   if (!ctx) return;
   if (document.hidden) {
-    tune?.audio.pause();
+    player.pause();
     ctx.suspend().catch(() => {});
   } else {
     ctx.resume().catch(() => {});
-    if (tune && wanted.musica) tune.audio.play().catch(() => {});
+    if (tune && wanted.musica) player.play().catch(() => {});
   }
 });
 
@@ -174,6 +184,7 @@ export function setMood(to) {
   const sudden = to === "batalla" || mood === "batalla" || !to || !mood;
   mood = to;
   if (to !== "pueblo" && to !== "campo") quiet();
+  if (ctx && to && wanted.voces) load("voces");
   if (!ctx || !sudden) return;
   hush(1.4);
   begin();
@@ -181,40 +192,42 @@ export function setMood(to) {
 function hush(s) {
   clearTimeout(tuneTimer);
   if (!tune) return;
-  const { audio, volume, node } = tune;
   tune = null;
   volume.gain.setTargetAtTime(0, ctx.currentTime, s / 4);
-  setTimeout(() => {
-    audio.pause();
-    audio.removeAttribute("src");
-    node.disconnect();
-  }, s * 1000);
+  setTimeout(() => tune || player.pause(), s * 1000);
 }
 function begin() {
   clearTimeout(tuneTimer);
   if (!ctx || !mood || !wanted.musica || tune) return;
-  tuneTimer = setTimeout(next, mood === "batalla" ? 500 : 2500);
+  tuneTimer = setTimeout(next, mood === "batalla" ? 1500 : 2500);
 }
-function next() {
+async function next() {
   if (!mood || !wanted.musica || tune) return;
   const list = SCORE[mood],
     name = pick(list.length > 1 ? list.filter((n) => n !== lastTune) : list),
-    audio = new Audio(FOLDER + name + ".mp3"),
-    node = ctx.createMediaElementSource(audio),
-    volume = ctx.createGain();
-  lastTune = name;
-  node.connect(volume).connect(bus.musica);
-  const mine = (tune = { audio, node, volume });
-  audio.loop = mood === "batalla";
-  const over = (s) => {
-    if (tune !== mine) return;
-    tune = null;
-    node.disconnect();
-    tuneTimer = setTimeout(next, s * 1000);
-  };
-  audio.onended = () => over(25 + Math.random() * 35);
-  audio.onerror = () => over(120);
-  audio.play().catch(() => {});
+    wait = (s) => {
+      tune = null;
+      clearTimeout(tuneTimer);
+      tuneTimer = setTimeout(next, s * 1000);
+    };
+  tune = lastTune = name;
+  try {
+    // Whole, because Safari only streams from servers that send pieces.
+    const r = await fetch(FOLDER + name + ".mp3");
+    if (!r.ok) throw Error(r.status);
+    const piece = await r.blob();
+    if (tune !== name) return;
+    URL.revokeObjectURL(url);
+    player.src = url = URL.createObjectURL(piece);
+  } catch {
+    if (tune === name) wait(120);
+    return;
+  }
+  player.loop = mood === "batalla";
+  player.onended = () => tune === name && wait(25 + Math.random() * 35);
+  volume.gain.cancelScheduledValues(ctx.currentTime);
+  volume.gain.setTargetAtTime(1, ctx.currentTime, 0.05);
+  if (!document.hidden) player.play().catch(() => {});
 }
 
 // The settlement ------------------------------------------------------------------
@@ -222,11 +235,11 @@ const CALLS = {
   // kind: sounds, mean seconds between two of them for each one in sight, gain
   vaca: [["vaca"], 45, 0.5],
   oveja: [["oveja1", "oveja2", "oveja3"], 40, 0.4],
-  gallina: [["gallina1", "gallina2", "gallina3"], 34, 0.34],
+  gallina: [["gallina1", "gallina2", "gallina3"], 60, 0.34],
   caballo: [["caballo"], 80, 0.4],
-  perro: [["perro"], 48, 0.42],
+  perro: [["perro"], 75, 0.42],
   carro: [["carro"], 16, 0.4],
-  jinete: [["galope"], 14, 0.34],
+  jinete: [["galope"], 28, 0.34],
 };
 const BIRDS = ["chingolo1", "chingolo2", "tero", "hornero", "benteveo"];
 const CRIES = ["pregon1", "pregon2", "pregon3", "pregon4", "pregon5"];
@@ -304,6 +317,7 @@ export function ambience(life, eye, dt) {
       );
   }
   if (!wanted.voces) return;
+  load("voces");
   // Vendors, greetings and children, from wherever they are walking.
   const talk = (seconds, list, who, gain) => {
     if (!chance(seconds, dt) || performance.now() - spoke < 7000) return;
