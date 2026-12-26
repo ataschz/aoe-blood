@@ -30,6 +30,8 @@ import {
   MousePointerClick,
   Move,
   Gauge,
+  Activity,
+  ChartColumn,
 } from "lucide";
 
 import { play, say, setMood, toggle, wanted } from "./sonido.js";
@@ -37,6 +39,9 @@ import { playerAccounts } from "./accounts.js";
 import { producer, intent, productionPanel } from "./orders.js";
 import { Duel, Siege } from "./duel.js";
 import { realm as openRealm } from "./mundo.js";
+import { meter } from "./medidor.js";
+import { workshop } from "./taller.js";
+import { metricsPage } from "./metricas.js";
 import {
   World,
   loadArt,
@@ -149,6 +154,7 @@ function applyPower() {
   world.maxRatio = saving ? 1 : Math.min(devicePixelRatio || 1, 1.5);
   world.ratio = Math.min(world.ratio, world.maxRatio);
   world.prepare(needsDetail(saving)).catch(() => {});
+  world.watch(panel.on);
 }
 const production = productionPanel({
   tile,
@@ -183,6 +189,7 @@ async function launch(civ, map, enemy, saved = null, duel = null) {
       );
   } catch (err) {
     console.error(err);
+    meter.fault(err);
     if (duel) leaveRoom();
     $("#loading").hidden = true;
     notice(
@@ -1054,6 +1061,7 @@ function modal(title, id, body) {
     "</h1>" +
     body;
   if ($("#close")) $("#close").onclick = close;
+  $("#dialog").onscroll = () => (tooltip.hidden = true);
 }
 function snapshot() {
   const { aiTime, raid, round } = game;
@@ -1101,6 +1109,31 @@ const realm = openRealm({
   menu: () => menu(),
   saving: () => saving,
 });
+// Frames, costs and network, over whatever is on screen. F2 opens it.
+const panel = workshop({
+  icon,
+  notice,
+  watch: (on) => world?.watch(on),
+  facts: () => ({
+    world,
+    map: realm.on ? realm.mapCost : 0,
+    link: !realm.on && game?.link,
+    version: __VERSION__ + (engine ? " · reglas " + engine.version : ""),
+    game: realm.on
+      ? realm.facts
+      : game
+        ? [
+            ["Pantalla", game.battle ? "Batalla" : "Práctica"],
+            ["Reloj de batalla", clock(w[1])],
+            ["Unidades y edificios", String(game.all().length)],
+            [
+              "Cámara",
+              `${world.x.toFixed(1)}, ${world.z.toFixed(1)} · ×${world.zoom.toFixed(2)}`,
+            ],
+          ]
+        : [["Pantalla", "Entrada"]],
+  }),
+});
 const edit = () =>
   editLeader({ accounts, modal, tile, portrait, done: () => home() });
 let arriving = false;
@@ -1125,6 +1158,7 @@ async function home(report = false) {
     $("#loading").hidden = true;
   } catch (err) {
     console.error(err);
+    meter.fault(err);
     $("#loading p").innerHTML =
       "No se pudo abrir el mundo. <button>Probar de nuevo</button>";
     $("#loading button").onclick = () => home(report);
@@ -1187,6 +1221,7 @@ const preferences = () => `<div class="scale-control">
  </div>
  <button id="power" aria-pressed="${saving}">${icon(Gauge)}Ahorro de recursos: ${saving ? "sí, 30 cuadros" : "no, 60 cuadros"}</button>
  <button id="guide">${icon(BookOpen)}Cómo jugar</button>
+ ${accounts.player?.staff ? `<button id="workshop" aria-pressed="${panel.on}">${icon(Activity)}Panel dev: ${panel.on ? "a la vista" : "oculto"}</button><button id="metrics">${icon(ChartColumn)}Métricas del juego</button>` : ""}
  <div class="switches" role="group" aria-label="Sonido">${[
    ["musica", "Música"],
    ["ambiente", "Ambiente"],
@@ -1218,6 +1253,30 @@ function bindPreferences(back) {
     back();
   };
   $("#guide").onclick = guide;
+  if ($("#workshop"))
+    $("#workshop").onclick = () => {
+      panel.toggle();
+      back();
+    };
+  if ($("#metrics")) $("#metrics").onclick = () => numbers(back);
+}
+/** Who plays and how it goes, for whoever runs the game. */
+async function numbers(back) {
+  const links =
+    '<div class="links"><button id="again">Actualizar</button><button id="back">Volver</button></div>';
+  const open = (body) => {
+    modal("Métricas", "metrics", body + links);
+    $("#again").onclick = () => numbers(back);
+    $("#back").onclick = back;
+  };
+  open('<p role="status">Contando…</p>');
+  let body;
+  try {
+    body = metricsPage(await accounts.metrics());
+  } catch (err) {
+    body = `<p>${err.message}</p>`;
+  }
+  if (mode === "metrics") open(body);
 }
 /** The menu of the persistent world. */
 function settings() {
@@ -1611,17 +1670,44 @@ document.onvisibilitychange = () => {
   if (document.hidden && game && !mode && !paused) pause();
   if (!document.hidden && game) accounts.check();
 };
+// How well it runs goes to the server every few minutes, and on leaving.
+let told = 0;
+function tell(least) {
+  const now = Date.now();
+  if (now - told < 60_000) return;
+  const sample = meter.harvest(least);
+  if (!sample) return;
+  told = now;
+  accounts.pulse(sample);
+}
+addEventListener("error", (e) => meter.fault(e.error ?? e.message));
+addEventListener("unhandledrejection", (e) => meter.fault(e.reason));
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) tell(10);
+});
 let last = 0,
   refresh = 0;
 function frame(t) {
   requestAnimationFrame(frame);
-  if (last && t - last < (saving ? 31 : 14)) return;
+  meter.beat(t);
+  // Screens go from 60 to 240 Hz. These limits keep each of them at an even
+  // pace: one picture per beat up to 90 Hz, one every two or three above.
+  if (last && t - last < (saving ? 26 : 10.5)) return;
+  const began = performance.now();
+  const scene = turn(t);
+  if (scene) {
+    const cap = scene === "pueblo" ? (saving ? 15 : 30) : saving ? 30 : 60;
+    meter.frame(scene, t, performance.now() - began, cap);
+  }
+}
+/** One turn of the game. Says what it drew, if anything. */
+function turn(t) {
   const dt = last ? Math.min(0.2, (t - last) / 1000) : 0;
   last = t;
   // A match against a person goes on behind any open panel.
   if (realm.on) {
     last = t;
-    return realm.frame(t);
+    return realm.frame(t) && "pueblo";
   }
   if (!game) return;
   const link = !w[2] ? game.link : null;
@@ -1645,7 +1731,8 @@ function frame(t) {
     const { id } = game;
     link.close();
     game = w = null;
-    return siege(id);
+    siege(id);
+    return;
   }
   if (!mode || link) {
     if (link && link.queue.length > 30) {
@@ -1656,6 +1743,7 @@ function frame(t) {
       timeAccumulator = 0;
       game.events.length = 0;
     } else if (!paused) {
+      const began = performance.now();
       timeAccumulator += dt * (link ? link.rate : speed);
       while (timeAccumulator >= 0.05) {
         if (link && !link.advance(game)) {
@@ -1665,6 +1753,7 @@ function frame(t) {
         if (!link) game.step();
         timeAccumulator -= 0.05;
       }
+      meter.sim += (performance.now() - began - meter.sim) * 0.1;
       for (const e of game.events) {
         if (e.raid) {
           notice("¡El ejército rival marcha hacia tu comandancia!", 5000);
@@ -1720,6 +1809,7 @@ function frame(t) {
       }
       menu();
     }
+    return "batalla";
   }
 }
 if (location.protocol === "file:") {
@@ -1734,5 +1824,8 @@ if (location.protocol === "file:") {
   setInterval(() => {
     if (!document.hidden && game) accounts.check();
   }, 120_000);
+  setInterval(() => {
+    if (!document.hidden) tell(10);
+  }, 300_000);
   requestAnimationFrame(frame);
 }

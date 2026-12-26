@@ -544,6 +544,7 @@ kbd {
   justify-content: center;
 }
 #veil {
+  z-index: 2;
   background: #0e0c0ab3;
 }
 #loading {
@@ -2184,5 +2185,284 @@ kbd {
   }
   #plots button:not(.doing, .chosen) span {
     display: none;
+  }
+}
+
+/* The workshop panel, over whatever is being played */
+#taller {
+  position: absolute;
+  left: 8px;
+  top: 78px;
+  z-index: 3;
+  width: 250px;
+  max-height: calc(100% - 160px);
+  display: flex;
+  flex-direction: column;
+  background: #12100df0;
+  box-shadow: 0 2px 10px #0009;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+}
+/* Leaves the orders of a battle in reach. */
+body:not(.reign) #taller {
+  max-height: calc(100% - 232px);
+}
+#taller header {
+  display: flex;
+  align-items: stretch;
+  min-height: 32px;
+}
+#taller .gist {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px 0 10px;
+  white-space: nowrap;
+}
+#taller .gist b {
+  font-size: 14px;
+}
+#taller .gist span {
+  flex: 1;
+  text-align: left;
+  color: var(--apagado);
+}
+#taller .gist[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+#taller .shut {
+  padding: 0 10px;
+  color: var(--apagado);
+}
+#taller .detail {
+  overflow: auto;
+  padding: 0 10px 10px;
+}
+#taller canvas {
+  display: block;
+  width: 100%;
+  height: 52px;
+}
+#taller dl {
+  margin: 0;
+}
+#taller dl > div {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1px 12px;
+  margin-top: 9px;
+}
+#taller h4 {
+  grid-column: 1/-1;
+  margin: 0;
+  font-weight: 700;
+}
+#taller dt {
+  color: var(--apagado);
+}
+#taller dd {
+  margin: 0;
+  text-align: right;
+}
+#taller .copy {
+  width: 100%;
+  min-height: 32px;
+  margin-top: 10px;
+  background: var(--alto);
+  border-radius: 3px;
+}
+@media (max-width: 860px) {
+  #taller {
+    top: 128px;
+    max-height: calc(100% - 200px);
+  }
+  body:has(#veil:not([hidden])) #taller {
+    display: none;
+  }
+  #taller header {
+    min-height: 40px;
+  }
+}
+
+/* The numbers of the game */
+#dialog.metrics {
+  width: min(880px, 96%);
+}
+.metrics .since {
+  font-size: 13px;
+}
+.metrics h3 {
+  margin: 22px 0 8px;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+}
+.stats > div {
+  display: grid;
+  align-content: start;
+  padding: 10px 12px;
+  background: var(--hueco);
+}
+.stats b {
+  font: 700 28px/1.2 var(--texto);
+}
+.stats span {
+  font-size: 12px;
+  color: var(--apagado);
+}
+.daily figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 16px;
+}
+.daily h3 {
+  flex: 1;
+}
+.key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--apagado);
+}
+.key i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: #3987e5;
+}
+.key.fresh i {
+  background: #c98500;
+}
+.plot {
+  position: relative;
+  display: flex;
+  height: 150px;
+  margin-left: 26px;
+  border-bottom: 1px solid var(--linea);
+}
+.plot > div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+.plot > div:hover {
+  background: #ffffff0d;
+}
+.plot > div i {
+  width: min(24px, 70%);
+  background: #3987e5;
+}
+.plot > div i:first-child {
+  border-radius: 4px 4px 0 0;
+}
+.plot > div i.fresh {
+  background: #c98500;
+}
+.plot u {
+  position: absolute;
+  left: -26px;
+  right: 0;
+  top: 0;
+  border-top: 1px solid var(--linea);
+  font-size: 11px;
+  line-height: 14px;
+  text-decoration: none;
+  color: var(--apagado);
+  pointer-events: none;
+}
+.plot u:nth-of-type(2) {
+  top: 50%;
+}
+.plot u:nth-of-type(3) {
+  top: auto;
+  bottom: 0;
+  border: 0;
+}
+.dates {
+  display: flex;
+  justify-content: space-between;
+  margin: 4px 0 6px 26px;
+  font-size: 12px;
+  color: var(--apagado);
+}
+.metrics summary {
+  font-size: 13px;
+  color: var(--apagado);
+  cursor: pointer;
+}
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 32px;
+}
+.pair p {
+  margin-top: 8px !important;
+  font-size: 13px;
+}
+.bars {
+  display: grid;
+  grid-template-columns: minmax(0, auto) 1fr auto;
+  align-items: center;
+  gap: 5px 10px;
+  font-size: 13px;
+}
+.bars i {
+  height: 12px;
+}
+.bars em {
+  display: block;
+  height: 100%;
+  min-width: 1px;
+  border-radius: 0 4px 4px 0;
+  background: #3987e5;
+}
+.bars b {
+  font-variant-numeric: tabular-nums;
+}
+.sheet {
+  overflow-x: auto;
+}
+.sheet table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.sheet th {
+  font-weight: 500;
+  color: var(--apagado);
+}
+.sheet th,
+.sheet td {
+  padding: 6px 12px 6px 0;
+  border-bottom: 1px solid var(--linea);
+  text-align: right;
+  white-space: nowrap;
+}
+.sheet :is(th, td):first-child {
+  text-align: left;
+  min-width: 112px;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.sheet + p {
+  margin-top: 8px !important;
+  font-size: 13px;
+}
+@media (max-width: 700px) {
+  .stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .pair {
+    grid-template-columns: 1fr;
   }
 }

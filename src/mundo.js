@@ -16,7 +16,15 @@ import {
   X,
 } from "lucide";
 import { shield } from "./caudillo.js";
-import { civs, clamp, Game, resources, skills, unitName } from "./game.js";
+import {
+  civs,
+  clamp,
+  Game,
+  resources,
+  safe,
+  skills,
+  unitName,
+} from "./game.js";
 import { Chart, provinces, terrains } from "./mapa.js";
 import {
   FIELDS,
@@ -26,6 +34,7 @@ import {
   stage as growth,
   stages,
 } from "./plano.js";
+import { meter } from "./medidor.js";
 import { ambience, say, setMood } from "./sonido.js";
 import { Life } from "./vida.js";
 import { livery } from "./world.js";
@@ -80,14 +89,6 @@ const FOUNDED = [
 const number = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 const fmt = (n) => number.format(Math.floor(n));
 const sum = (list) => list.reduce((a, b) => a + b, 0);
-const safe = (text) =>
-  String(text).replace(
-    /[&<>"']/g,
-    (c) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        c
-      ],
-  );
 export function span(seconds) {
   const s = Math.max(0, Math.ceil(seconds)),
     [d, h, m] = [
@@ -1382,20 +1383,22 @@ export function realm({
       return !!state?.towns.length;
     },
     frame(t) {
-      if (!state) return;
+      if (!state) return false;
       if (t - second > 1000) {
         second = t;
         ticking();
       }
-      if (tab !== "pueblo" || !village || t - last < (saving() ? 60 : 31))
-        return;
+      if (tab !== "pueblo" || !village || t - last < (saving() ? 52 : 26))
+        return false;
       const dt = Math.min(0.2, last ? (t - last) / 1000 : 0);
       last = t;
       lag += dt;
+      const began = performance.now();
       while (lag >= 0.05) {
         village.step();
         lag -= 0.05;
       }
+      meter.sim += (performance.now() - began - meter.sim) * 0.1;
       village.events.length = 0;
       if (flight) {
         const u = 1 - Math.exp(-dt * 4.5);
@@ -1413,6 +1416,25 @@ export function realm({
         ambience(village.life, { x: world.x, z: world.z, reach }, heard);
         heard = 0;
       }
+      return true;
+    },
+    /** For the workshop panel. */
+    get facts() {
+      if (!state) return [];
+      const life = village?.life;
+      return [
+        ["Pantalla", { pueblo: "Pueblo", mapa: "Mapa", partes: "Partes" }[tab]],
+        ["Pueblos", fmt(state.towns.length)],
+        ...(life && tab === "pueblo"
+          ? [["Gente y animales", fmt(life.agents.length)]]
+          : []),
+        ["Marchas a la vista", fmt(state.marches.length)],
+        ["Reloj", (offset > 0 ? "+" : "") + fmt(offset) + " ms"],
+        ...(pace() > 1 ? [["Prisa", "×" + pace()]] : []),
+      ];
+    },
+    get mapCost() {
+      return tab === "mapa" ? chart?.cost : 0;
     },
   };
 }

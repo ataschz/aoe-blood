@@ -276,3 +276,12 @@ export class Game {
     }
   }
 }
+/** Text from a person, ready to sit inside HTML. */
+export const safe = (text) =>
+  String(text).replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );

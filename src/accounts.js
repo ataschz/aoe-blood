@@ -7,6 +7,7 @@ import {
   Copy,
 } from "lucide";
 import { civs, maps } from "./game.js";
+import { meter } from "./medidor.js";
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -36,6 +37,7 @@ export function playerAccounts({
           revision: data.revision,
           caudillo: data.caudillo,
           caudilloRevision: data.caudilloRevision,
+          staff: data.staff,
         }
       : null;
     badge.querySelector("span").textContent = player?.user ?? "Cuenta";
@@ -46,7 +48,12 @@ export function playerAccounts({
     badge.classList.toggle("connected", !!player);
   }
   async function request(action, body = {}, refresh = true) {
-    let response, result;
+    let response,
+      result,
+      size = 0;
+    const began = performance.now();
+    const answered = (ok) =>
+      meter.answered(action, performance.now() - began, ok, size);
     try {
       response = await fetch("/api/dominios/" + action, {
         method: "POST",
@@ -57,6 +64,8 @@ export function playerAccounts({
       });
       if (action === "engine" && response.ok) {
         const bytes = await response.arrayBuffer();
+        size = bytes.byteLength;
+        answered(true);
         // Two people can only play together with exactly the same engine.
         const digest = await crypto.subtle.digest("SHA-256", bytes);
         const version = Array.from(new Uint8Array(digest).slice(0, 8), (n) =>
@@ -64,8 +73,13 @@ export function playerAccounts({
         ).join("");
         return { version, module: await WebAssembly.compile(bytes) };
       }
-      result = await response.json();
+      const text = await response.text();
+      size = text.length;
+      result = JSON.parse(text);
+      // A refused order is an answer too. Only the server failing counts.
+      answered(response.status < 500);
     } catch {
+      answered(false);
       throw new Error(
         "No se pudo conectar. Revisá tu conexión y volvé a intentarlo.",
       );
@@ -289,6 +303,18 @@ export function playerAccounts({
       }),
     engine: () => request("engine", { name: player.user }),
     world: (order) => request("mundo", { name: player.user, order }, false),
+    metrics: () => request("metricas", { name: player.user }, false),
+    /** Leaves a sample of how the game runs. Nobody waits for the answer. */
+    pulse(sample) {
+      if (!player) return;
+      fetch("/api/dominios/pulso", {
+        method: "POST",
+        credentials: "same-origin",
+        keepalive: true,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: player.user, pulse: sample }),
+      }).catch(() => {});
+    },
     async check() {
       if (busy || !player) return;
       const user = player.user;

@@ -134,6 +134,15 @@ En la pantalla de preparación elegí el mapa, tocá **Jugar contra otra persona
 - Si se corta la conexión o recargás la página, volvés a la misma partida. Cada jugador tiene 90 segundos de ausencia en total. Si se terminan, gana el otro.
 - Si los dos eligieron la misma facción, cada uno ve a su rival de otro color.
 
+## Métricas y panel dev
+
+- **Panel dev** (F2, o el menú para quien administra): cuadros por segundo, tirones, costo del procesador y de la placa, resolución, memoria, red, sala y equipo, con un botón que copia el informe. Solo mide la placa mientras está abierto.
+- **Métricas del juego** (menú, solo cuentas de la tabla `staff`): en línea, activos por día, semana y mes, regreso, tiempo de juego, qué hacen, facciones, batallas, rendimiento por tipo de equipo y errores.
+
+Todo queda en la base del juego, sin servicios de terceros ni cookies nuevas. Las visitas están atadas a la cuenta y se borran con ella. Las muestras de rendimiento y los errores no dicen de quién son y se guardan 90 días. El día se cuenta en hora argentina.
+
+Para sumar a alguien: `INSERT INTO staff SELECT id FROM "user" WHERE username='nombre'`.
+
 ## Desarrollo
 
 Se ha probado con Node.js 22 y [Blood 0.0.22](https://github.com/anomalyco/blood). El módulo WebAssembly está en el repositorio. Solo necesitás el compilador de Blood para modificar la simulación.

@@ -219,7 +219,10 @@ export class Chart {
     this.waiting = true;
     requestAnimationFrame(() => {
       this.waiting = false;
-      if (!this.canvas.hidden) this.draw();
+      if (this.canvas.hidden) return;
+      const began = performance.now();
+      this.draw();
+      this.cost = performance.now() - began;
     });
   }
   sheet(skin) {

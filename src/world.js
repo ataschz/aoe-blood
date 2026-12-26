@@ -1,3 +1,4 @@
+import { cardName, meter } from "./medidor.js";
 import { clamp, random } from "./game.js";
 import {
   W,
@@ -235,6 +236,11 @@ export class World {
     }));
     if (!gl) throw new Error("WebGL 2 no disponible");
     this.canvas = canvas;
+    const named = gl.getExtension("WEBGL_debug_renderer_info");
+    meter.gpu = cardName(
+      gl.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ??
+        "",
+    );
     this.maxRatio = Math.min(window.devicePixelRatio || 1, 1.5);
     this.ratio = this.maxRatio;
     this.frameCost = 14;
@@ -244,6 +250,7 @@ export class World {
     canvas.addEventListener("webglcontextlost", (e) => {
       e.preventDefault();
       this.ready = false;
+      this.question = null;
     });
     canvas.addEventListener("webglcontextrestored", () => {
       const detail = this.detail;
@@ -322,6 +329,9 @@ export class World {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, gl.RG, gl.UNSIGNED_BYTE, cloth);
       for (const image of [people, others, houses, cloth]) image.close();
       this.furniture = [art, mask];
+      this.vram +=
+        people.width * people.height * 4 * 3 * 1.33 +
+        cloth.width * cloth.height * 2;
     })();
     try {
       await this.folk;
@@ -394,6 +404,11 @@ export class World {
     }
     gl.generateMipmap(array);
     texture(3, gl.TEXTURE_2D, gl.LINEAR, gl.CLAMP_TO_EDGE);
+    // Bytes on the card, with their reduced copies.
+    this.vram =
+      tropa.width * tropa.height * 4 * 3 * 1.33 +
+      mask.width * mask.height * 2 +
+      n * n * 4 * 4 * 1.33;
     const quad = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
     gl.bufferData(
@@ -904,7 +919,35 @@ export class World {
       o.team < 2 ? 1 : 0,
     );
   }
+  /** Asks the graphics card for its own time, only while somebody looks. */
+  watch(on) {
+    const { gl } = this;
+    this.watching = on && gl.getExtension("EXT_disjoint_timer_query_webgl2");
+    this.gpuTime = 0;
+  }
+  /** One question at a time. The answer comes some pictures later. */
+  clocked() {
+    const { gl, watching: ext } = this;
+    if (!ext) return false;
+    if (this.question) {
+      if (!gl.getQueryParameter(this.question, gl.QUERY_RESULT_AVAILABLE))
+        return false;
+      const taken = gl.getQueryParameter(this.question, gl.QUERY_RESULT) / 1e6;
+      gl.deleteQuery(this.question);
+      this.question = null;
+      if (!gl.getParameter(ext.GPU_DISJOINT_EXT) && taken < 1000)
+        this.gpuTime = this.gpuTime ? mix(this.gpuTime, taken, 0.15) : taken;
+    }
+    this.question = gl.createQuery();
+    gl.beginQuery(ext.TIME_ELAPSED_EXT, this.question);
+    return true;
+  }
   draw(selection, hover, dt, alpha = 1) {
+    const began = performance.now();
+    this.paint(selection, hover, dt, alpha);
+    meter.art = mix(meter.art, performance.now() - began, 0.1);
+  }
+  paint(selection, hover, dt, alpha) {
     const { gl, game } = this;
     this.life += dt;
     this.count = 0;
@@ -1063,6 +1106,7 @@ export class World {
       }
     }
     if (!this.ready) return;
+    const timed = this.clocked();
     gl.disable(gl.BLEND);
     gl.useProgram(this.land.p);
     gl.bindVertexArray(this.landVAO);
@@ -1080,6 +1124,7 @@ export class World {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.data, 0, this.count * STRIDE);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count);
+    if (timed) gl.endQuery(this.watching.TIME_ELAPSED_EXT);
   }
   view({ u }) {
     const gl = this.gl;
