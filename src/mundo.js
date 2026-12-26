@@ -1114,6 +1114,7 @@ export function realm({
     if (!state.towns.length && !chart.moved) chart.scale = chart.least;
   }
   function switchTo(id) {
+    if (!state) return;
     const from = tab;
     tab = id;
     focus = null;

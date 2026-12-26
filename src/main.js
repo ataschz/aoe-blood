@@ -1101,6 +1101,7 @@ const realm = openRealm({
 });
 const edit = () =>
   editLeader({ accounts, modal, tile, portrait, done: () => home() });
+let arriving = false;
 async function home(report = false) {
   if (!world) loadArt(needsDetail(saving)).catch(() => {});
   if (!accounts.player.caudillo) return edit();
@@ -1116,6 +1117,7 @@ async function home(report = false) {
   $("#veil").hidden = true;
   $("#loading p").textContent = "Llegando a tu provincia…";
   $("#loading").hidden = false;
+  arriving = true;
   try {
     await realm.open(report);
     $("#loading").hidden = true;
@@ -1126,6 +1128,7 @@ async function home(report = false) {
     $("#loading button").onclick = () => home(report);
     notice(err.message, 5000);
   }
+  arriving = false;
 }
 /** Leads a battle in person. The server runs the same one and keeps the score. */
 async function siege(id) {
@@ -1711,7 +1714,8 @@ if (location.protocol === "file:") {
     '<a href="https://ataschz.me/dominios">Iniciá sesión en ataschz.me para jugar</a>';
 } else {
   await accounts.init();
-  $("#loading").hidden = true;
+  // The province keeps its own notice up until the server answers.
+  if (!arriving) $("#loading").hidden = true;
   if (invite)
     notice("Te invitaron a una partida. Entrá con tu cuenta para jugarla.", 0);
   setInterval(() => {
