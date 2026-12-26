@@ -65,6 +65,8 @@ export class Chart {
     this.inset = { right: 0, bottom: 0, top: 44 };
     this.towns = [];
     this.marches = [];
+    this.deals = [];
+    this.dry = new Set();
     this.cleared = new Set();
     this.pointers = new Map();
     this.tint = document.createElement("canvas");
@@ -162,6 +164,7 @@ export class Chart {
       reach = Math.max(0.75, 19 / this.scale);
     const marks = [
       ...this.towns.map((t) => [t.x, t.y, t.city ? 0.7 : 0.85]),
+      ...this.deals.map((d) => [d.x, d.y, 0.8]),
       ...(this.scale > 9 ? this.bands : []).map(([a, b]) => [a, b, 1.3]),
     ];
     for (const [a, b, weight] of marks) {
@@ -178,7 +181,9 @@ export class Chart {
       best[1] < this.rows;
     return inside ? best : null;
   }
-  update({ towns, cleared, marches, me, province = 0 }) {
+  update({ towns, cleared, marches, me, province = 0, deals = [], dry = [] }) {
+    this.deals = deals;
+    this.dry = new Set(dry.map(([p]) => p));
     this.towns = towns;
     this.marches = marches;
     this.me = me;
@@ -192,11 +197,15 @@ export class Chart {
     this.land.forEach((p, i) => {
       const f = p && p < 27 ? (rulers[p] ?? -1) : -1;
       const chosen = province && p === province;
-      if (f < 0 && !chosen) return;
-      const css = chosen ? "#ece4d2" : livery[f].css;
+      // Dry land shows in stripes, over the colour of whoever rules it.
+      const stripe =
+        this.dry.has(p) &&
+        ((i % this.cols) + Math.floor(i / this.cols)) % 6 < 3;
+      if (f < 0 && !chosen && !stripe) return;
+      const css = chosen ? "#ece4d2" : stripe ? "#e0a13c" : livery[f].css;
       for (let k = 0; k < 3; k++)
         img.data[i * 4 + k] = parseInt(css.slice(1 + k * 2, 3 + k * 2), 16);
-      img.data[i * 4 + 3] = chosen ? 105 : 92;
+      img.data[i * 4 + 3] = chosen ? 105 : stripe ? 150 : 92;
     });
     c.putImageData(img, 0, 0);
     this.redraw();
@@ -302,8 +311,24 @@ export class Chart {
       c.lineWidth = 2;
       c.strokeRect(x + 1, y + 1, s - 2, s - 2);
     }
+    for (const d of this.deals) {
+      const [x, y] = this.screen(d.x + 0.5, d.y + 0.5);
+      this.icon("carreta", NOBODY, x, y, clamp(s * 2, 24, 46));
+      if (s > 9) this.plate("Contrabandistas", x, y + clamp(s, 12, 22), {});
+    }
     this.roads(s);
     this.labels = [];
+    for (const p of this.dry) {
+      const [x, y] = this.screen(...this.centres[p]);
+      this.labels.push({
+        text: "Sequía",
+        x,
+        below: y + s * 2.4,
+        above: y - s * 2.4 - 18,
+        rank: 50,
+        look: { bar: "#e0a13c" },
+      });
+    }
     for (const t of [...this.towns].sort(
       (a, b) => a.y - b.y || a.city - b.city,
     ))

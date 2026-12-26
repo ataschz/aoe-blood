@@ -91,7 +91,7 @@ in vec2 corner;out vec2 pos;
 void main(){vec2 c=corner*2.-1.;pos=cam+vec2(c.x*ext.x,-c.y*ext.y/${FLAT.toFixed(5)});gl_Position=vec4(c,0,1);}`;
 const groundFS = `${shared}
 precision highp sampler2DArray;
-in vec2 pos;out vec4 color;uniform sampler2D splat;uniform sampler2DArray tile;uniform vec4 river;
+in vec2 pos;out vec4 color;uniform sampler2D splat;uniform sampler2DArray tile;uniform vec4 river;uniform float dry;
 vec3 tex(float k,vec2 p){return texture(tile,vec3(p,k)).rgb;}
 float lum(vec3 c){return dot(c,vec3(.35,.5,.15));}
 void main(){
@@ -104,6 +104,8 @@ void main(){
  c=mix(c,e,smoothstep(.3,.62,s.r+(lum(e)-.42)*.9-(n-.1)*.22));
  if(s.b>.02){vec3 r=tex(3.,p*.8);c=mix(c,r*.9,smoothstep(.28,.6,s.b+(lum(r)-.45)*.5));}
  c*=mix(.8,1.2,clamp(macro-.35,0.,1.));
+ // A drought turns the grass to straw and cracks the bare ground.
+ if(dry>0.)c=mix(c,vec3(1.19,.99,.67)*lum(c)*mix(.94,1.1,smoothstep(.3,.7,lum(e))),dry);
  float depth=(.5-s.a)*8.;
  if(depth>-1.){
   float wob=(lum(e)-.42)*.5+.2*sin(pos.x*1.27+sin(pos.y*.9)*1.4)+.15*sin(pos.y*1.9+pos.x*.7);depth+=wob;
@@ -1069,6 +1071,7 @@ export class World {
       this.land.u.river,
       ...(game.map === 0 ? [0.5, 0.43, 0.31, 1] : [0.27, 0.36, 0.37, 0]),
     );
+    gl.uniform1f(this.land.u.dry, game.dry ? 0.72 : 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.enable(gl.BLEND);
     gl.useProgram(this.sprites.p);

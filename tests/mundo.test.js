@@ -77,3 +77,37 @@ test("Sin nadie presente gana casi siempre el más fuerte, con algo de suerte", 
   const even = wins([20, 0, 0], [22, 0, 0]);
   assert(even > 0.05 && even < 0.95, String(even));
 });
+test("Un malón castiga al pueblo descuidado y respeta al que tiene tropa", () => {
+  const { memory, reckon } = new WebAssembly.Instance(engine).exports;
+  const ptr = memory.grow(2) * 65536;
+  const aux = new Float64Array(memory.buffer, ptr, 9600);
+  const lost = (size, defence, tower) => {
+    let n = 0;
+    for (let i = 0; i < 400; i++) {
+      const u = (k) => ((i * k) % 400) / 400;
+      const raid = [2, 3, 4].map((k) => rule(32, size, k, 1, u(7)));
+      aux.fill(0);
+      aux.set([1, 4, 0, 0, ...raid, 0, 0, 1, ...defence, 1], 9001);
+      aux[9001 + 22] = tower;
+      n += reckon(ptr, 9600, u(13), u(29), u(37));
+    }
+    return n / 400;
+  };
+  assert(lost(30, [6, 2, 0], 0) > 0.8);
+  assert(lost(30, [12, 6, 0], 1) < 0.2);
+  assert(lost(75, [30, 25, 10], 6) < 0.1);
+});
+test("Los malones salen de tierra sin caudillos y los contrabandistas acampan cerca", () => {
+  const cols = rule(23, 0);
+  for (let city = 1; city < 24; city++) {
+    const [x, y] = [rule(22, city, 0), rule(22, city, 1)];
+    const from = rule(41, x, y);
+    if (from >= 0)
+      assert(rule(13, from % cols, Math.floor(from / cols)) % 32 >= 30);
+    const camp = rule(42, x, y, 3, 6, 0.5);
+    const [cx, cy] = [camp % cols, Math.floor(camp / cols)];
+    assert(rule(24, cx, cy), `ciudad ${city}`);
+    const far = Math.hypot(cx - x, cy - y);
+    assert(far >= 3 && far <= 6);
+  }
+});

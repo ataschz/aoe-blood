@@ -10,6 +10,7 @@ import {
   Menu,
   ScrollText,
   Shield,
+  Sun,
   Swords,
   Users,
   X,
@@ -37,6 +38,7 @@ const HOME = 0,
   TOWER = 8,
   SHOP = 9,
   CART = 5;
+const NOBODY = 11;
 const GOODS = ["alimento", "madera", "oro", "piedra"];
 // Name, icon and what it is for. src/plano.js says where each one stands.
 const WORKS = [
@@ -138,7 +140,7 @@ export function realm({
     tab = "pueblo",
     focus = null,
     draft = {},
-    country = { towns: [], cleared: [] },
+    country = { towns: [], cleared: [], dry: [] },
     countryAt = 0,
     timer,
     busy = false,
@@ -207,7 +209,8 @@ export function realm({
   const free = (t) => rule(6, t.levels[HOUSES], t.levels[HOME]) - t.mouths;
   const yields = (t, r, level) => {
     const rules = state.towns.some((o) => o.city && o.city === land(t.x, t.y));
-    return rule(
+    const share = r === 0 && t.dry ? rule(37, t.wells ? 1 : 0) : 1;
+    const full = rule(
       3,
       r,
       level,
@@ -215,6 +218,7 @@ export function realm({
       me().skill,
       state.boosts[r] + (rules ? rule(30) : 0),
     );
+    return Math.floor(full * share);
   };
   const travel = (kinds, x, y, hero) => {
     const t = town(),
@@ -245,7 +249,7 @@ export function realm({
       : "Te alcanza en " + span(wait) + ".";
   }
   const priceTag = (t, price) =>
-    `<div class="price">${price
+    `<div class="price" data-t="${t.id}">${price
       .map((v, r) =>
         v
           ? `<span class="${has(t, r) < v ? "lack" : ""}" data-r="${r}" data-v="${v}">${tile(GOODS[r])}${fmt(v)}</span>`
@@ -325,6 +329,8 @@ export function realm({
       ...state.marches.map((m) => m.arrive),
       ...state.threats.map((m) => m.arrive),
       ...state.battles.map((b) => b.until),
+      ...state.deals.map((d) => d.until),
+      ...state.towns.flatMap((t) => (t.dry ? [t.dry] : [])),
     ].filter((t) => t > now() - 5000);
     const next = Math.min(...events) - now() + 400;
     timer = setTimeout(poll, clamp(next, 1500, 30_000));
@@ -348,7 +354,7 @@ export function realm({
     const doing = jobs(t, "obra").map((j) => j.what),
       crowd = t.troops.slice(0, 3).map((n) => Math.ceil(n / 4) * 4),
       hero = state.hero.home === t.id && state.hero.healed <= now();
-    const key = [t.id, t.levels, crowd, hero, doing].join();
+    const key = [t.id, t.levels, crowd, hero, doing, !!t.dry].join();
     if (key === villageKey && world.game === village) return;
     const same = village?.town === t.id && world.game === village;
     const camera = [world.x, world.z, world.zoom];
@@ -362,6 +368,7 @@ export function realm({
       levels: t.levels,
     });
     village.town = t.id;
+    village.dry = !!t.dry;
     const { w } = village,
       grown = growth(t.levels),
       worked = FIELDS.map((n) => (t.levels[n] ? 1 : 0)).join("");
@@ -579,6 +586,7 @@ export function realm({
       n === BARRACKS && level ? [2, 3, 4] : n === HOME ? [CART] : [];
     return `<header>${tile(face, me().faction)}<div><h2>${name}</h2><small>${level ? "Nivel " + level + ". " : ""}${about}</small></div></header>
       ${level ? `<div class="step"><span>Hoy</span><b>${effect(level)}</b></div>` : ""}
+      ${n === 1 && t.dry ? `<p>Hay sequía: rinde ${t.wells ? "un poco menos, gracias a los pozos" : "la mitad"}.</p>` : ""}
       ${job ? `<div class="line">${icon(Hammer, 16)}<span>En obra</span>${clockTag(job.done)}</div>` : ""}
       ${action}
       ${recruits.map((k) => recruit(t, k)).join("")}
@@ -672,6 +680,11 @@ export function realm({
         return `${top}<p>Está bajo protección de recién llegado. Todavía no se puede atacar.</p>`;
       return top + info + army(x, y, "ataque");
     }
+    const deal = state.deals.find((d) => d.x === x && d.y === y);
+    if (deal)
+      return `${head("carreta", NOBODY, "Contrabandistas", where)}
+        <p>${deal.town === town().id ? "Te ofrecen un trato desde el pueblo. " : ""}También podés mandar tropa y decomisar la carga: son ${fmt(rule(17, deal.level))} de cada recurso.</p>
+        <h3>La cuidan</h3>${party([2, 3, 4].map((k) => rule(16, deal.level, k)))}${army(x, y, "ataque")}`;
     if (level && !wiped) {
       const empire = p >= 24;
       return `${head(level > 3 ? "jinete" : "lancero", empire ? 10 : 11, empire ? "Patrulla imperial" : "Bandoleros", where)}
@@ -813,17 +826,20 @@ export function realm({
     const out = [];
     for (const b of state.battles) {
       const attack = b.side === 0;
-      out.push(`<section class="alarm">${icon(Swords, 18)}<div><h3>${attack ? "Tu ejército está frente a " + (outlaws[b.place] ?? safe(b.place)) : safe(b.user) + " llegó a " + safe(b.place)}</h3>
+      out.push(`<section class="alarm">${icon(Swords, 18)}<div><h3>${attack ? "Tu ejército está frente a " + (outlaws[b.place] ?? safe(b.place)) : `${b.raid ? the(b.user) : safe(b.user)} ${b.raid && gang(b.user) ? "llegaron" : "llegó"} a ${safe(b.place)}`}</h3>
         <small>${b.live ? "La batalla ya empezó." : `Si no entra nadie se resuelve sola en ${clockTag(b.until)}`}</small>
         <button class="go" data-fight="${b.id}">${b.live ? "Entrar a la batalla" : "Dirigir la batalla"}</button>
         ${b.live || !b.play ? "" : `<button class="quiet" data-skip="${b.id}">Que se resuelva sola</button>`}</div></section>`);
     }
     for (const m of state.threats) {
       const target = state.towns.find((o) => o.id === m.town);
-      out.push(`<section class="alarm">${icon(Shield, 18)}<div><h3>${safe(m.user)} marcha hacia ${safe(target.name)}</h3>
+      out.push(`<section class="alarm">${icon(Shield, 18)}<div><h3>${m.price ? the(m.user) : safe(m.user)} ${m.price && gang(m.user) ? "marchan" : "marcha"} hacia ${safe(target.name)}</h3>
         <small>${m.size === null ? "Con un mangrullo sabrías cuántos son." : plural(m.size, "hombre", "hombres") + "."} Llega en ${clockTag(m.arrive)}</small>
-        ${stanceSwitch("march", m.id, m.play, "La defiendo yo")}</div></section>`);
+        ${stanceSwitch("march", m.id, m.play, "La defiendo yo")}
+        ${m.price ? `<div class="offer"><small>${gang(m.user) ? "Si les pagás, no atacan." : "Con raciones y plata se vuelven, como en los tratados de frontera."}</small>${priceTag(target, m.price)}<button class="go" data-parley="${m.id}" data-town="${m.town}">${gang(m.user) ? "Pagar para que se vayan" : "Parlamentar"}</button></div>` : ""}</div></section>`);
     }
+    for (const d of state.deals) out.push(bargain(d));
+    if (t.dry) out.push(drought(t));
     const lines = [];
     for (const j of t.jobs)
       lines.push(
@@ -831,7 +847,12 @@ export function realm({
       );
     const roads = state.marches.map((m) => {
       const what = {
-        ataque: "Ataque a " + (m.to || "bandoleros"),
+        ataque:
+          "Ataque a " +
+          (m.to ||
+            (state.deals.some((d) => d.x === m.x && d.y === m.y)
+              ? "contrabandistas"
+              : "bandoleros")),
         refuerzo: "Refuerzo a " + m.to,
         fundar: "Colonos a " + m.name,
         comercio: "Carretas a " + m.to,
@@ -853,6 +874,29 @@ export function realm({
       <section><h3>Tropa en ${safe(t.name)}</h3>${sum(t.troops) ? party(t.troops) : "<p>No queda nadie en el pueblo.</p>"}</section>
       <section class="chief">${portrait(me().portrait)}<div><h3>${safe(me().first + " " + me().last)}</h3><small>${status}<br>${skills[me().skill][0]}</small></div></section>
       ${state.shield > now() ? `<p class="why">Nadie puede atacar tus pueblos por ${clockTag(state.shield)}. Si atacás a otra persona, la protección termina.</p>` : ""}`;
+  }
+  /** Smugglers near a town: a trade, or a load to seize. */
+  function bargain(d) {
+    const t = state.towns.find((o) => o.id === d.town),
+      [give, given, ask, asked] = d.terms,
+      goods = [0, 0, 0, 0],
+      price = [0, 0, 0, 0];
+    goods[give] = given;
+    price[ask] = asked;
+    const room = cap(t) - has(t, give);
+    return `<section class="alarm event">${tile("carreta", NOBODY)}<div><h3>Contrabandistas cerca de ${safe(t.name)}</h3>
+      <small>Se van en ${clockTag(d.until)}</small>
+      <div class="swapped"><div><small>Te dan</small>${loot(goods)}</div><div><small>Les das</small>${priceTag(t, price)}</div></div>
+      ${room < given ? `<small>En tu galpón entran solo ${fmt(Math.max(0, room))}.</small>` : ""}
+      <button class="go" data-deal="1" data-town="${t.id}">Aceptar el trato</button>
+      <button class="quiet" data-seize="${d.x},${d.y}" data-town="${t.id}">Decomisar la carga</button>
+      <button class="quiet" data-deal="0" data-town="${t.id}">Dejar que sigan</button></div></section>`;
+  }
+  function drought(t) {
+    const price = [0, 1, 2, 3].map((r) => rule(38, t.levels[1], r));
+    return `<section class="alarm event dry">${icon(Sun, 18)}<div><h3>Sequía en ${provinces[land(t.x, t.y)]}</h3>
+      <small>${t.wells ? "Los pozos salvan casi toda la cosecha." : "Tu chacra rinde la mitad."} Vuelve a llover en ${clockTag(t.dry)}</small>
+      ${t.wells ? "" : `<div class="offer">${priceTag(t, price)}<button class="go" data-do="wells">Cavar pozos</button></div>`}</div></section>`;
   }
   const stanceSwitch = (kind, id, on, text) =>
     `<label class="check"><input type="checkbox" data-stance="${kind}" data-id="${id}" ${on ? "checked" : ""}><span>${text}</span></label>`;
@@ -1003,7 +1047,24 @@ export function realm({
       switchTo("pueblo");
     } else if (d.fight) fight(d.fight);
     else if (d.skip) send({ op: "postura", battle: d.skip, play: false });
-    else if (d.go) {
+    else if (d.deal)
+      send(
+        { op: "tratar", town: Number(d.town), play: d.deal === "1" },
+        () => d.deal === "1" && notice("Trato hecho. Acá nadie vio nada."),
+      );
+    else if (d.parley)
+      send(
+        { op: "parlamentar", town: Number(d.town), march: Number(d.parley) },
+        () => notice("Aceptaron y se vuelven."),
+      );
+    else if (d.do === "wells") send({ op: "pozos", town: t.id });
+    else if (d.seize) {
+      const [x, y] = d.seize.split(",").map(Number);
+      here = Number(d.town);
+      switchTo("mapa");
+      chart.go(x, y, 18);
+      look({ cell: [x, y] });
+    } else if (d.go) {
       switchTo("mapa");
       chart.go(...d.go.split(",").map(Number), 15);
     }
@@ -1013,7 +1074,12 @@ export function realm({
   const outlaws = {
     Bandoleros: "los bandoleros",
     "Patrulla imperial": "la patrulla imperial",
+    Contrabandistas: "los contrabandistas",
   };
+  // Those who come without a caudillo: a malón or a gang.
+  const gang = (name) => name === "Bandoleros";
+  const the = (name) =>
+    gang(name) ? "Los bandoleros" : safe(name).replace(/^M/, "El m");
   const versus = (place) =>
     outlaws[place] ? `contra ${outlaws[place]}` : `en ${place}`;
   function headline(r) {
@@ -1025,13 +1091,23 @@ export function realm({
             ? `${place} es tuya`
             : `Ganaste ${versus(place)}`
           : `Perdiste ${versus(place)}`;
+      if (r.raid)
+        return r.won
+          ? `Rechazaste ${gang(r.name) ? "a los bandoleros" : safe(r.name).replace(/^M/, "al m")} en ${place}`
+          : `${the(r.name)} ${gang(r.name) ? "saquearon" : "saqueó"} ${place}`;
       return r.won
         ? `Rechazaste a ${safe(r.name)} en ${place}`
         : r.conquered
           ? `${safe(r.name)} te quitó ${place}`
           : `${safe(r.name)} saqueó ${place}`;
     }
+    const where = provinces[r.province];
     return {
+      malon: `${the(r.name ?? "")} ${gang(r.name) ? "van" : "va"} hacia ${place}`,
+      pacto: `${the(r.name ?? "")} ${gang(r.name) ? "cobraron y se fueron" : "aceptó tus raciones y se volvió"}`,
+      trato: `Hay contrabandistas cerca de ${place}`,
+      sequia: `Sequía en ${where}: las chacras rinden la mitad`,
+      lluvia: `Volvió a llover en ${where}`,
       llegada: `Fundaste ${place}`,
       fundar: `Fundaste ${place}`,
       ocupado: `El lugar para ${place} ya estaba ocupado. Los colonos vuelven.`,
@@ -1051,7 +1127,7 @@ export function realm({
     const row = (name, before, after, hero, fell) =>
       `<tr><th>${name}</th>${before.map((n, i) => `<td>${n ? `${after[i]} <small>de ${n}</small>` : "–"}</td>`).join("")}<td>${hero ? (fell ? "Herido" : "En pie") : "–"}</td></tr>`;
     return `<table><thead><tr><th>Quedaron</th><th>Lanceros</th><th>Fusileros</th><th>Jinetes</th><th>Caudillo</th></tr></thead><tbody>
-      ${row(safe(r.name), r.sent, r.left, r.hero, r.heroFell)}${row(safe(r.foeName), r.foe, r.foeLeft, r.foeHero, r.foeHeroFell)}</tbody></table>${sum(r.loot) ? `<p>${r.side ? "Se llevaron" : "Te llevaste"}</p>` : ""}${loot(r.loot)}`;
+      ${row(safe(r.name), r.sent, r.left, r.hero, r.heroFell)}${row(safe(r.foeName), r.foe, r.foeLeft, r.foeHero, r.foeHeroFell)}</tbody></table>${sum(r.loot) ? `<p>${r.side ? "Se llevaron" : "Te llevaste"}</p>` : ""}${loot(r.loot)}${r.spoils ? `<p>Dejaron atrás</p>${loot(r.spoils)}` : ""}`;
   }
   function paper() {
     news.innerHTML = `<h1>Partes</h1>${
@@ -1091,6 +1167,8 @@ export function realm({
         ...state.threats.map((m) => ({ ...m, kind: "ataque", hostile: true })),
       ],
       me: me().faction,
+      deals: state.deals,
+      dry: country.dry,
       province: state.towns.length ? 0 : (draft.province ?? 1),
     });
   }
@@ -1122,8 +1200,14 @@ export function realm({
     for (const el of root.querySelectorAll("[data-until]"))
       el.textContent = span(left(Number(el.dataset.until)));
     const t = town();
-    for (const el of board.querySelectorAll(".price [data-r]"))
-      el.classList.toggle("lack", has(t, el.dataset.r) < Number(el.dataset.v));
+    for (const el of board.querySelectorAll(".price [data-r]")) {
+      const payer =
+        state.towns.find((o) => o.id === Number(el.parentNode.dataset.t)) ?? t;
+      el.classList.toggle(
+        "lack",
+        has(payer, el.dataset.r) < Number(el.dataset.v),
+      );
+    }
     const why = board.querySelector("[data-why]");
     if (why && jobs(t, "obra").length < 2)
       why.textContent = short(t, why.dataset.why.split(",").map(Number));
@@ -1133,7 +1217,7 @@ export function realm({
   }
   function badges() {
     const fresh = state.reports.filter((r) => !r.seen).length,
-      alarms = state.battles.length + state.threats.length;
+      alarms = state.battles.length + state.threats.length + state.deals.length;
     for (const [id, n] of [
       ["partes", tab === "partes" ? 0 : fresh],
       ["pueblo", alarms],

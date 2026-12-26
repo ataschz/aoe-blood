@@ -135,6 +135,82 @@ fn scene(x: f64, y: f64) -> f64 {
     1.0
 }
 
+/// Events. A raid measures itself against the settlement it is after: `size` is
+/// the sum of its ten levels. Those who come from the frontier ride.
+fn horde(size: f64) -> f64 { 2.0+size*0.25+size*size/300.0 }
+fn raid(size: f64, k: f64, frontier: f64, luck: f64) -> f64 {
+    if k < 2.0 || k > 4.0 { return 0.0 }
+    let all = std.num.min(84.0,horde(size)*(0.8+0.4*luck))
+    let share: f64 = if frontier > 0.0 {
+        if k == 2.0 { 0.35 } else if k == 3.0 { 0.0 } else { 0.65 }
+    } else { if k == 2.0 { 0.45 } else if k == 3.0 { 0.35 } else { 0.2 } }
+    std.f64.floor(all*share+0.5)
+}
+/// Rations and silver that turn a raid around before it arrives.
+fn tribute(size: f64, r: u64) -> f64 {
+    let each: f64 = if r == 0 { 14.0 } else if r == 2 { 7.0 } else { 0.0 }
+    tidy(horde(size)*each,10.0)
+}
+/// What a beaten raid of n leaves behind: its cattle and some silver.
+fn spoils(n: f64, r: u64) -> f64 { tidy(n*(if r == 0 { 12.0 } else if r == 2 { 5.0 } else { 0.0 }),10.0) }
+/// Smugglers ask for a quarter of a storehouse and pay better than any shop.
+fn deal(store: f64, side: f64) -> f64 {
+    let asked = tidy(storage(store)*0.25,50.0)
+    if side == 0.0 { asked } else { tidy(asked*1.6,50.0) }
+}
+/// Band level of the men who guard their carts.
+fn escort(size: f64) -> f64 { std.num.min(5.0,1.0+std.f64.floor(size/22.0)) }
+/// Share of the harvest left by a drought, without and with wells.
+fn drought(wells: f64) -> f64 { if wells > 0.0 { 0.85 } else { 0.5 } }
+fn wells(farm: f64, r: u64) -> f64 { tidy((if r == 1 { 45.0 } else if r == 3 { 60.0 } else { 0.0 })*power(1.35,farm),10.0) }
+/// What fate brings: 1 raid, 2 smugglers, 3 drought. Newcomers only trade.
+fn omen(roll: f64, sheltered: f64) -> f64 {
+    if sheltered > 0.0 { 2.0 } else if roll < 0.45 { 1.0 } else if roll < 0.75 { 2.0 } else { 3.0 }
+}
+/// Hours: 0 warning of a raid, 1 smugglers' stay, 2 drought, 3 the least
+/// between two events and 4 what luck adds, 5 the first one.
+const SPANS: [f64; 6] = [8.0,12.0,24.0,16.0,16.0,3.0]
+/// Closest cell of the lands no caudillo rules, up to 20 away, or -1.
+fn frontier(x: f64, y: f64) -> f64 {
+    let best: f64 = 401.0
+    let found: f64 = -1.0
+    for j in 0..41u64 {
+        for i in 0..41u64 {
+            let dx = i.to_f64()-20.0
+            let dy = j.to_f64()-20.0
+            let far = dx*dx+dy*dy
+            if far < best && tract(x+dx,y+dy)%32 >= 30 {
+                best = far
+                found = (y+dy)*COLS.to_f64()+x+dx
+            }
+        }
+    }
+    found
+}
+/// One of the free cells between two distances, chosen by a roll, or -1.
+fn hideout(x: f64, y: f64, near: f64, far: f64, roll: f64) -> f64 {
+    let side = (std.num.min(20.0,far)*2.0+1.0).to_u64()
+    let half = std.num.min(20.0,far)
+    let count: f64 = 0.0
+    for pass in 0..2u64 {
+        let want = std.f64.floor(count*std.num.min(0.999,roll))
+        let seen: f64 = 0.0
+        for j in 0..side {
+            for i in 0..side {
+                let dx = i.to_f64()-half
+                let dy = j.to_f64()-half
+                let d = dx*dx+dy*dy
+                if d >= near*near && d <= far*far && vacant(x+dx,y+dy) {
+                    if pass == 1 && seen == want { return (y+dy)*COLS.to_f64()+x+dx }
+                    seen += 1.0
+                }
+            }
+        }
+        count = seen
+    }
+    -1.0
+}
+
 /// How strong one side is on paper. The numbers come from thousands of battles
 /// between lieutenants, so staying away is neither a penalty nor a trick.
 fn might(aux: [f64], s: u64) -> f64 {
@@ -222,6 +298,17 @@ pub fn rule(op: u32, a: f64, b: f64, c: f64, d: f64, e: f64) -> f64 {
     if op == 30 { return 0.25 }
     // Volunteers of kind b that join the first caudillo to claim city a.
     if op == 31 { return if a >= 1.0 && a <= CITIES.to_f64() { WEIGHT[a.to_u64()-1]*(if b == 2.0 { 3.0 } else if b == 3.0 { 2.0 } else { 0.0 }) } else { 0.0 } }
+    if op == 32 { return raid(a,b,c,d) }
+    if op == 33 { return escort(a) }
+    if op == 34 { return deal(a,b) }
+    if op == 35 { return tribute(a,b.to_u64()%4) }
+    if op == 36 { return spoils(a,b.to_u64()%4) }
+    if op == 37 { return drought(a) }
+    if op == 38 { return wells(a,b.to_u64()%4) }
+    if op == 39 { return omen(a,b) }
+    if op == 40 { return if a < 6.0 { SPANS[a.to_u64()] } else { 0.0 } }
+    if op == 41 { return frontier(a,b) }
+    if op == 42 { return hideout(a,b,c,d,e) }
     if op == 23 { return if a == 0.0 { COLS.to_f64() } else { ROWS.to_f64() } }
     0.0
 }
@@ -260,4 +347,30 @@ test "Luck decides an even battle and never a hopeless one" {
     aux[IDS+10] = 1.0
     assert reckon(mut aux,0.8,0.2,0.5) == 1.0
     assert aux[IDS+25] == 1.0
+}
+
+test "Raids grow with the settlement and smugglers beat the shop" {
+    assert raid(20.0,4.0,1.0,0.5) > raid(20.0,2.0,1.0,0.5)
+    assert raid(20.0,3.0,1.0,0.5) == 0.0
+    let last: f64 = 0.0
+    for n in 1..11u64 {
+        let size = n.to_f64()*10.0
+        let all = raid(size,2.0,0.0,1.0)+raid(size,3.0,0.0,1.0)+raid(size,4.0,0.0,1.0)
+        assert all > last && all <= ARMY
+        last = all
+        assert deal(n.to_f64(),1.0) > deal(n.to_f64(),0.0)
+        assert deal(n.to_f64(),0.0) < storage(n.to_f64())
+        assert escort(size) >= 1.0 && escort(size) <= 5.0
+        assert wells(n.to_f64(),3) < storage(n.to_f64())
+    }
+    assert omen(0.1,1.0) == 2.0
+    assert omen(0.1,0.0) == 1.0
+    assert omen(0.99,0.0) == 3.0
+    // A hideout is always free land at the distance asked for.
+    let x = CITY_X[0].to_f64()
+    let y = CITY_Y[0].to_f64()
+    let spot = hideout(x,y,3.0,6.0,0.7)
+    assert spot >= 0.0
+    let row = std.f64.floor(spot/COLS.to_f64())
+    assert vacant(spot-row*COLS.to_f64(),row)
 }

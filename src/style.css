@@ -1750,7 +1750,48 @@ kbd {
   color: #fff;
 }
 .alarm .quiet {
+  display: block;
   color: #e6cfc3;
+}
+.alarm .price,
+.alarm .party {
+  margin: 0;
+}
+.alarm.event {
+  background: #3a3226;
+}
+.alarm.event.dry {
+  background: #54401c;
+}
+.alarm > .tile {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+}
+.offer {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #ffffff24;
+}
+.offer .go {
+  margin-top: 8px;
+}
+.alarm .offer small {
+  margin-bottom: 6px;
+}
+.swapped .price,
+.swapped .party {
+  align-items: center;
+  font-size: 14px;
+  font-weight: 600;
+}
+.swapped {
+  display: flex;
+  gap: 22px;
+  margin-bottom: 10px;
+}
+.swapped small {
+  margin-bottom: 3px;
 }
 .chief {
   display: flex;

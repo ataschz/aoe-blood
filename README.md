@@ -35,7 +35,21 @@ Desde que el ejército llega hay dos horas para entrar. Si te vas en el medio, l
 
 ![Una batalla dirigida en persona](docs/batalla.jpg)
 
-Todavía no hay temporadas, eventos, alianzas, chat ni avisos fuera del juego.
+### Eventos
+
+Más o menos una vez por día pasa algo en uno de tus pueblos. Podés ocuparte vos o dejar que se resuelva solo.
+
+| Evento              | Qué pasa                                                                                 | Qué podés hacer                                                            |
+| ------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| **Malón**           | Avisa ocho horas antes. Cerca de la frontera viene a caballo; en el resto son bandoleros | Parlamentar con raciones y plata, dirigir la defensa o dejarla al teniente |
+| **Contrabandistas** | Se quedan doce horas y ofrecen lo que te falta a mejor precio que la pulpería            | Aceptar el trato, mandar tropa a decomisar la carga o dejarlos seguir      |
+| **Sequía**          | Toda la provincia cosecha la mitad durante un día. Se ve en el mapa y en el campo        | Cavar pozos: la chacra pasa a rendir el 85 %                               |
+
+Si el malón gana se lleva lo que el galpón no esconde, nunca el pueblo. Si lo rechazás, deja animales y plata. Los primeros tres días solo aparecen contrabandistas, y a quien no entra por diez días no le pasa nada.
+
+![Un malón camino al pueblo](docs/malon.jpg)
+
+Todavía no hay temporadas, alianzas, chat ni avisos fuera del juego.
 
 ## Tu caudillo
 
