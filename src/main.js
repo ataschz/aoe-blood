@@ -32,9 +32,7 @@ import {
   Gauge,
 } from "lucide";
 
-import clickSrc from "../art/sound/select.wav";
-import buildSrc from "../art/sound/build.wav";
-import battleSrc from "../art/sound/battle.wav";
+import { play, say, setMood, toggle, wanted } from "./sonido.js";
 import { playerAccounts } from "./accounts.js";
 import { producer, intent, productionPanel } from "./orders.js";
 import { Duel, Siege } from "./duel.js";
@@ -69,18 +67,6 @@ const clock = (t) =>
     .map((n) => String(n).padStart(2, "0"))
     .join(":");
 const field = $("#field");
-const sound = [clickSrc, buildSrc, battleSrc].map((src) => new Audio(src));
-let audible = true,
-  lastSound = 0;
-function play(i = 0) {
-  if (!audible) return;
-  const a = sound[i];
-  if (i === 2 && performance.now() - lastSound < 420) return;
-  a.volume = [0.26, 0.42, 0.18][i];
-  a.currentTime = 0;
-  a.play().catch(() => {});
-  lastSound = performance.now();
-}
 $("#hud").innerHTML = `
  <button hidden id="leader-pin" aria-label="Seleccionar caudillo"></button>
  <svg id="route" width="100%" height="100%"><line stroke="#ece4d2" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round"/></svg>
@@ -218,6 +204,7 @@ function start(match, saved = false) {
   document.body.classList.toggle("fighting", !!game.battle);
   w = game.w;
   world.load(game);
+  setMood("batalla");
   selected = game.battle ? troops() : [game.bases[me]];
   hover = 0;
   dirty = "";
@@ -305,6 +292,7 @@ function select(ids) {
   cancel();
   update();
   play();
+  if (soldiers(selected)) say("orden", 0.6);
 }
 function center(i) {
   if (!w[i]) return;
@@ -323,6 +311,8 @@ function idle() {
   }
   center(list[(list.indexOf(selected[0]) + 1) % list.length]);
 }
+const soldiers = (ids) =>
+  ids.some((i) => w[i] > 1 && w[i] <= 4 && w[i + 1] === game.me);
 const troops = (k) =>
   game.all(game.me).filter((i) => (k ? w[i] === k : w[i] > 1 && w[i] <= 4));
 function army() {
@@ -817,7 +807,19 @@ function order(j, x, z) {
     j ? w[j + 3] : z,
     j && w[j + 1] === 1 - game.me ? [0.95, 0.3, 0.18] : [0.95, 0.91, 0.8],
   );
-  play(j && w[j + 1] === 1 - game.me ? 2 : 0);
+  const attack = j && w[j + 1] === 1 - game.me;
+  play(attack ? 2 : 0);
+  if (soldiers(selected))
+    say(
+      !attack
+        ? "marcha"
+        : Math.random() < 0.35
+          ? civs[game.civs?.[game.me] ?? 0][0].startsWith("Federales")
+            ? "viva_f"
+            : "viva_u"
+          : "ataque",
+      0.7,
+    );
 }
 function minimap(e) {
   const r = mini.getBoundingClientRect(),
@@ -1185,17 +1187,27 @@ const preferences = () => `<div class="scale-control">
  </div>
  <button id="power" aria-pressed="${saving}">${icon(Gauge)}Ahorro de recursos: ${saving ? "sí, 30 cuadros" : "no, 60 cuadros"}</button>
  <button id="guide">${icon(BookOpen)}Cómo jugar</button>
- <button id="sound">${icon(audible ? Volume2 : VolumeX)}Sonido ${audible ? "activado" : "desactivado"}</button>`;
+ <div class="switches" role="group" aria-label="Sonido">${[
+   ["musica", "Música"],
+   ["ambiente", "Ambiente"],
+   ["voces", "Voces"],
+ ]
+   .map(
+     ([k, label]) =>
+       `<button data-sound="${k}" aria-pressed="${wanted[k]}">${icon(wanted[k] ? Volume2 : VolumeX, 18)}${label}</button>`,
+   )
+   .join("")}</div>`;
 function bindPreferences(back) {
   accounts.bind();
   applyScale(uiScale, false);
   $("#ui-scale").oninput = (e) => applyScale(e.target.valueAsNumber);
   $("#ui-reset").onclick = () => applyScale(defaultScale);
-  $("#sound").onclick = () => {
-    audible = !audible;
-    back();
-    play();
-  };
+  for (const b of document.querySelectorAll("#dialog [data-sound]"))
+    b.onclick = () => {
+      toggle(b.dataset.sound);
+      back();
+      play();
+    };
   $("#power").onclick = () => {
     saving = !saving;
     try {
@@ -1698,6 +1710,7 @@ function frame(t) {
       update();
       refresh = t + 90;
     }
+    if (w[2]) setMood(null);
     if (w[2] && game.battle) aftermath();
     else if (w[2]) {
       if (room) {

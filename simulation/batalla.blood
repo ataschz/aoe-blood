@@ -43,27 +43,32 @@ fn muster(mut w: [f64], team: f64, k: f64, count: f64, from: u64, ahead: f64) ->
 }
 
 /// Buildings of a settlement as they stand on the field. Levels start at t.
-fn town(mut w: [f64], aux: [f64], t: u64, team: f64) {
+/// The streets run askew, like the comandancia. The four works that give
+/// resources lie out in the country, a short ride to the north, and only
+/// matter in a battle: src/plano.js repeats these places for the interface.
+fn town(mut w: [f64], aux: [f64], t: u64, team: f64, country: bool) {
     let s = 1.0-2.0*team
     let home = settle(mut w,5.0,team,s,0.0,0.0)
     w[home+5] *= 0.55+0.075*aux[t]
     w[home+4] = w[home+5]
-    if aux[t+1] > 0.0 { settle(mut w,9.0,team,s,-7.8,4.6) }
-    if aux[t+2] > 0.0 { settle(mut w,11.0,2.0,s,-12.6,-0.6) }
-    if aux[t+3] > 0.0 { settle(mut w,12.0,2.0,s,7.6,6.4) }
-    if aux[t+4] > 0.0 { settle(mut w,13.0,2.0,s,9.4,1.6) }
-    if aux[t+5] > 0.0 { settle(mut w,15.0,team,s,0.6,6.4) }
+    if country {
+        if aux[t+1] > 0.0 { settle(mut w,9.0,team,s,-15.0,-34.0) }
+        if aux[t+2] > 0.0 { settle(mut w,11.0,2.0,s,-2.5,-35.0) }
+        if aux[t+3] > 0.0 { settle(mut w,12.0,2.0,s,-1.5,-23.0) }
+        if aux[t+4] > 0.0 { settle(mut w,13.0,2.0,s,-15.0,-22.5) }
+    }
+    if aux[t+5] > 0.0 { settle(mut w,15.0,team,s,4.12,-5.98) }
+    if aux[t+7] > 0.0 { settle(mut w,7.0,team,s,-11.71,3.1) }
+    if aux[t+9] > 0.0 { settle(mut w,16.0,team,s,3.94,10.71) }
     let houses = std.f64.ceil(aux[t+6]/2.0)
-    if houses > 0.0 { settle(mut w,6.0,team,s,5.0,-4.75) }
-    if houses > 1.0 { settle(mut w,6.0,team,s,-3.3,-7.5) }
-    if houses > 2.0 { settle(mut w,6.0,team,s,8.6,-3.4) }
-    if houses > 3.0 { settle(mut w,6.0,team,s,1.0,-8.2) }
-    if houses > 4.0 { settle(mut w,6.0,team,s,-7.0,-9.2) }
-    if aux[t+7] > 0.0 { settle(mut w,7.0,team,s,-7.2,-2.8) }
-    if aux[t+9] > 0.0 { settle(mut w,16.0,team,s,-4.6,9.0) }
     let towers = std.f64.ceil(aux[t+8]/2.0)
-    let sites = [(5.4f64,1.6f64),(-2.2f64,-4.9f64),(11.4f64,-6.4f64),(4.6f64,9.6f64),(-11.0f64,-5.6f64)]
+    let homes = [(-7.41f64,-2.31f64),(-1.96f64,-4.31f64),(-8.83f64,-6.9f64),(-2.8f64,12.59f64),(-8.4f64,14.11f64)]
+    let sites = [(5.48f64,1.13f64),(-11.05f64,-3.91f64),(0.42f64,11.17f64),(-18.91f64,8.57f64),(-0.74f64,-9.5f64)]
     for n in 0..5u64 {
+        if n.to_f64() < houses {
+            let (x,z) = homes[n]
+            settle(mut w,6.0,team,s,x,z)
+        }
         if n.to_f64() < towers {
             let (x,z) = sites[n]
             let i = settle(mut w,8.0,team,s,x,z)
@@ -91,7 +96,7 @@ pub fn deploy(mut w: [f64], aux: [f64]) {
         w[h+5] = 1.0
         w[h+9] = if aux[s+2] > 0.0 { aux[s+1] } else { 0.0 }
     }
-    if aux[IDS+13] > 0.0 { town(mut w,aux,IDS+14,1.0) }
+    if aux[IDS+13] > 0.0 { town(mut w,aux,IDS+14,1.0,true) }
     for side in 0..2u64 {
         let team = side.to_f64()
         let s = IDS+1+side*6
@@ -108,8 +113,8 @@ pub fn deploy(mut w: [f64], aux: [f64]) {
     census(mut w)
 }
 
-/// The same settlement at peace, for its owner to look at. Slots 0..3 of the
-/// levels follow the order of the world; soldiers and working hands walk about.
+/// The same settlement at peace, for its owner to look at. Its people, animals
+/// and works are scenery and live in src/vida.js.
 @export("village")
 pub fn village(mut w: [f64], aux: [f64]) {
     for slot in mut w { slot = 0.0 }
@@ -120,33 +125,7 @@ pub fn village(mut w: [f64], aux: [f64]) {
     w[8] = aux[IDS+1]
     w[9] = 1.0
     w[20] = aux[IDS+1]
-    town(mut w,aux,IDS+14,0.0)
-    // Nothing runs out at home: production is counted by the world.
-    let i: u64 = 32
-    let end = w[0].to_u64()
-    while i < end {
-        if w[i] >= 9.0 && w[i] <= 13.0 {
-            w[i+4] = 1000000000000.0
-            w[i+5] = 1000000000000.0
-            let level = aux[IDS+14+(if w[i] == 9.0 { 1u64 } else { w[i].to_u64()-9 })]
-            let hands = 1.0+std.f64.floor(level/3.0)
-            let n: f64 = 0.0
-            while n < hands {
-                let hand = spawn(mut w,1.0,0.0,w[i+2]+2.4+n*0.5,w[i+3]+1.5-n*0.7)
-                if hand > 0 { send(mut w,hand,i,0.0,0.0,true) }
-                n += 1.0
-            }
-        }
-        i += 24
-    }
-    let next = muster(mut w,0.0,2.0,std.num.min(12.0,aux[IDS+4]),0,8.6)
-    next = muster(mut w,0.0,3.0,std.num.min(12.0,aux[IDS+5]),((next+13)/14)*14,8.6)
-    muster(mut w,0.0,4.0,std.num.min(8.0,aux[IDS+6]),((next+13)/14)*14,8.6)
-    if aux[IDS+3] > 0.0 {
-        spawn(mut w,4.0,0.0,-10.4,17.6)
-        w[14] = w[3]
-        w[w[0].to_u64()-24+17] = 1.0
-    }
+    town(mut w,aux,IDS+14,0.0,false)
     census(mut w)
 }
 

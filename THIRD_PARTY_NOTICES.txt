@@ -167,3 +167,33 @@ Poly Haven
 
 Some textures, plants, rocks and props used to render the artwork come from
 Poly Haven (https://polyhaven.com) and are released under CC0 1.0 Universal.
+
+Sound of the settlements
+
+The music was composed for this game (art/sonido/musica.py) and played with the
+MuseScore_General SoundFont, under the MIT license:
+Copyright (c) 2000-02 Frank Wen (FluidR3), 2014-17 Michael Cowgill
+(FluidR3Mono), 2018-19 S. Christian Collins (MuseScore_General), 2002 Ethan
+Winer (Temple Blocks), 2016 Michael Schorsch (Drumline Cymbals).
+
+The voices were made with Piper (art/sonido/voces.py) and these models:
+es_AR-daniela-high, trained on OpenSLR 61 (CC BY-SA 4.0); es_ES-davefx-medium
+(CC0) and es_MX-ald-medium (Unlicense).
+
+public/caudillos/ruidos.mp3 contains noises made by art/sonido/efectos.py and
+fragments, trimmed and filtered, of these recordings from Wikimedia Commons. As
+an adaptation of works under CC BY-SA, that file is available under CC BY-SA 4.0.
+- Medium rooster crowing.ogg and Small rooster crowing.ogg, alys. Public domain.
+- Sheep bleating.ogg and Corner of a sheep field in summer.ogg, earthcalling.
+  Public domain.
+- Wiehern.ogg, Hü. Public domain.
+- Fire Crackle.wav, Dma62. CC0.
+- 211146 unfa another-crowd.flac, unfa. CC0.
+- Chicks and Cock Sound.ogg, Ready Street. CC BY-SA 4.0.
+- Mudchute cow 1.ogg, Secretlondon. CC BY-SA 3.0.
+- Perro ladrando.ogg, Armartinell. CC BY-SA 4.0.
+- Campanario del Templo de la Merced (audio).wav, Luis Alvaz. CC BY-SA 4.0.
+- WWS Blacksmith8217sanvil.ogg, Work With Sounds / La Fonderie. CC BY 4.0.
+Licenses: https://creativecommons.org/licenses/by-sa/4.0/
+https://creativecommons.org/licenses/by-sa/3.0/
+https://creativecommons.org/licenses/by/4.0/

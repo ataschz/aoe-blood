@@ -153,15 +153,15 @@ def person(M,P,kind,anim,t):
         else:
             b=V(-.23,.03-sw*.12,.63); d=V(.1,.12,1).normalized(); arm(M,G,shR,b+d*.1,'team',(-.6,.8,-.3),cuff='teamd'); arm(M,G,shL,shL+V(.05,-.03+sw,-.43),'team',cuff='teamd')
         body(M['wood'],G,[[(b-d*.1+V(0,.0,-.025),.034),(b+d*.12,.024),(b+d*.72,.018)]],.012,1); rod(M['steel'],G,b+d*.1+V(0,0,.018),b+d*.98+V(0,0,.018),.013); rod(M['steel'],G,b+d*.96+V(0,0,-.005),b+d*1.24+V(0,0,-.005),.009,.001,5)
-def horse(M,P,anim,t):
-    G=P; ph=t*2*pi; w=anim=='walk' or anim=='act'; g=1 if anim=='walk' else .35 if anim=='act' else 0
+def horse(M,P,anim,t,tack=True):
+    G=P; ph=t*2*pi; w=anim=='walk' or anim=='act'; g=1 if anim=='walk' else .35 if anim=='act' else .5 if anim=='paso' else 0; low=anim=='pasta'
     if anim=='die':
         u=[.35,.8,1][round(t*2)]; G=bpy.data.objects.new('hf',None); bpy.context.scene.collection.objects.link(G); G.parent=P; G.rotation_euler=(0,u*pi/2*.95,.1); G.location=(0,0,.22*u)
     bz=.045*sin(ph)*g; pit=.055*sin(ph+.9)*g
     R=Euler((pit,0,0)).to_matrix(); o=V(0,0,.92+bz); f=lambda x,y,z:o+R@V(x,y,z)
-    nod=.05*sin(ph+.4)*g; poll=f(0,-.80,.44-nod); muz=f(0,-1.06,.16-nod)
+    nod=.05*sin(ph+.4)*g; poll=f(0,-.80,.44-nod) if not low else f(.05,-.98,-.42); muz=f(0,-1.06,.16-nod) if not low else f(.08,-1.02,-.78)
     L=[(tuple(f(0,-.3,-.01)),(.185,.27,.235),(pit,0,0)),(tuple(f(0,.05,-.03)),(.2,.38,.22),(pit,0,0)),(tuple(f(0,.42,.035)),(.195,.25,.225),(pit,0,0)),
-       [(f(0,-.42,.06),.165),(f(0,-.56,.22),.125),(f(0,-.72,.37),.092),(poll,.078)],[(poll,.082),(lerp(poll,muz,.45),.073),(lerp(poll,muz,.85),.05),(muz,.05)],(tuple(lerp(poll,muz,.28)+R@V(0,.035,-.03)),(.05,.075,.075),(.7,0,0))]
+       ([(f(0,-.42,.06),.165),(f(0,-.56,.22),.125),(f(0,-.72,.37),.092),(poll,.078)] if not low else [(f(0,-.42,.04),.165),(f(.01,-.66,-.03),.125),(f(.03,-.86,-.22),.095),(poll,.08)]),[(poll,.082),(lerp(poll,muz,.45),.073),(lerp(poll,muz,.85),.05),(muz,.05)],(tuple(lerp(poll,muz,.28)+R@V(0,.035,-.03)),(.05,.075,.075),(.7,0,0))]
     for s in (-1,1): L.append([(poll+V(s*.042,.02,.05),.026),(poll+V(s*.052,.02,.125),.009)])
     # gallop: hind pair then fore pair
     feetp=[]
@@ -182,9 +182,10 @@ def horse(M,P,anim,t):
     body(M['coat'],G,L,.02,6)
     body(M['hoof'],G,[[(b,.042),(b+(b-a).normalized()*.035,.05)] for a,b in feetp],.014,1)
     # mane, tail, ears tips
-    crest=[f(0,-.40,.24),f(0,-.52,.36),f(0,-.64,.46),f(0,-.76,.54-nod)]
+    crest=[f(0,-.40,.24),f(0,-.52,.36),f(0,-.64,.46),f(0,-.76,.54-nod)] if not low else [f(0,-.42,.2),f(.01,-.6,.14),f(.02,-.78,.02),f(.03,-.92,-.16)]
     body(M['mane'],G,[[(c+V(.028,.02,0),.036),(c+V(.075,.045,-.12),.02)] for c in crest+[lerp(a,b,.5) for a,b in zip(crest,crest[1:])]]+[[(poll+V(0,.02,.07),.032),(lerp(poll,muz,.3)+V(0,-.05,.05),.016)]],.014,2)
     tl=.16*g; body(M['mane'],G,[[(f(0,.64,.12),.036),(f(.01,.74+tl*.5,.02+.05*g),.055),(f(.02*sin(ph),.80+tl*1.4,-.2+.16*g),.06),(f(.04*sin(ph),.80+tl*2.2,-.46+.3*g),.022)]],.016,3)
+    if not tack: return G,f,muz
     # tack
     seg=16
     for nm,c0,rx,rz,y,wid in [('leather',0,.212,.236,-.06,.035)]:

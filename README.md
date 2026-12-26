@@ -4,16 +4,20 @@ Estrategia en línea por navegador, ambientada en las guerras civiles del Río d
 
 **[Jugar en ataschz.me/dominios](https://ataschz.me/dominios)** · Conservás la cuenta de Dominios. Hace falta un navegador con WebGL 2 y WebAssembly. También funciona en el teléfono.
 
-![Un pueblo recién fundado](docs/pueblo.jpg)
+![Una villa vista desde la plaza](docs/pueblo.jpg)
 
 ## El mundo
 
 Llegás con seis lanceros y dos fusileros, elegís provincia y fundás tu pueblo. Desde ahí todo sigue en el servidor: los recursos entran por hora, las obras y la tropa tardan, y los ejércitos marchan de verdad por el mapa.
 
 - **Pueblo.** Diez lugares para construir, hasta nivel 10, con dos obras a la vez. La comandancia habilita edificios y acelera las obras. El galpón limita cuánto guardás y protege una parte de los saqueos. El mangrullo te dice cuántos vienen.
+- **Se ve crecer.** Empieza como un asentamiento con toldos, fogón y animales sueltos, y pasa a pueblo, villa, ciudad y metrópoli. Con cada etapa llegan más vecinos, calles, casas mejores, capilla o iglesia, mercado y faroles. Los números de habitantes y la gente en la calle son ambientación: la tropa y los recursos se cuentan aparte.
+- **Campo.** La chacra, el aserradero, la mina y la cantera están en las afueras, cada uno con su gente trabajando. Pasás de una zona a la otra con **Pueblo | Campo** o arrastrando.
 - **Mapa.** El Virreinato del Río de la Plata, Chile y el sur del Imperio del Brasil. Hay bandoleros para saquear, 36 ciudades históricas y lugar para miles de pueblos. No se puede fundar en tierras del Imperio.
 - **Ciudades históricas.** Tienen guarnición y se conquistan. Le dan recursos y voluntarios a quien las tiene, y una ventaja a toda su facción.
 - **Pueblos.** Se saquean, pero nadie te puede quitar uno. Los primeros tres días nadie puede atacarte, salvo que ataques vos a otra persona. No se puede atacar a alguien de la misma facción.
+
+![Los recursos, en el campo](docs/campo.jpg)
 
 ![El mapa](docs/mapa.jpg)
 
@@ -69,7 +73,7 @@ Desde la comandancia podés entrenar peones y ordenar la movilización. La movil
 | Acciones de la selección                                | Q, E, R, T, Y                                                                              |
 | Pausa, ayuda y menú                                     | Espacio, F1 y Esc                                                                          |
 
-En **Esc → Tamaño de interfaz** ajustás los paneles del 70 % al 130 % sin cambiar el zoom del mapa. **Ahorro de recursos** baja a 30 cuadros por segundo y a menor resolución, útil para notebooks con batería. Las dos preferencias quedan guardadas en este navegador.
+En **Esc → Tamaño de interfaz** ajustás los paneles del 70 % al 130 % sin cambiar el zoom del mapa. **Ahorro de recursos** baja a 30 cuadros por segundo y a menor resolución, útil para notebooks con batería. Hay música, ruidos del lugar y voces, que empiezan con el primer toque. En el menú se apagan por separado con **Música**, **Ambiente** y **Voces**. Todas las preferencias quedan guardadas en este navegador.
 
 ## Producción y destinos
 
@@ -137,7 +141,7 @@ npm run package
 
 `npm run build` produce la interfaz en `dist/index.html`. La orden `npm run package` también actualiza `Dominios.html` en la raíz. Al abrir el archivo directamente se ofrece un enlace al sitio. La aplicación requiere una sesión válida para obtener el motor de Blood. Vite por sí solo sirve la interfaz y requiere la API para jugar.
 
-Cloudflare Workers sirve el juego en la cuenta personal `ataschz`. Para actualizarlo en [ataschz/me](https://github.com/ataschz/me), copiá `Dominios.html` a `public/dominios.html` y `src/engine.wasm` a `src/dominios.wasm`. Ese repositorio contiene la [API de cuentas](https://github.com/ataschz/me/blob/main/src/dominios.ts) con Better Auth y las migraciones de D1. Al publicar en `main`, el flujo comprueba la cuenta y el subdominio de Workers antes de aplicar migraciones o desplegar.
+Cloudflare Workers sirve el juego en la cuenta personal `ataschz`. Para actualizarlo en [ataschz/me](https://github.com/ataschz/me), copiá `Dominios.html` a `public/dominios.html`, `public/caudillos/` a `public/caudillos/` y `src/engine.wasm` a `src/dominios.wasm`. Ese repositorio contiene la [API de cuentas](https://github.com/ataschz/me/blob/main/src/dominios.ts) con Better Auth y las migraciones de D1. Al publicar en `main`, el flujo comprueba la cuenta y el subdominio de Workers antes de aplicar migraciones o desplegar.
 
 - Todas las reglas están en Blood y corren en WebAssembly a 20 pasos por segundo, sobre memoria compartida con el navegador:
   - [simulation/game.blood](simulation/game.blood): economía, construcción, producción, movimiento, colisiones, combate y el paso completo de la partida.
@@ -150,12 +154,15 @@ Cloudflare Workers sirve el juego en la cuenta personal `ataschz`. Para actualiz
   - [simulation/batalla.blood](simulation/batalla.blood): despliegue de los ejércitos y la IA que manda a la tropa del ausente.
 - El mundo vive en un Durable Object, [mundo.ts](https://github.com/ataschz/me/blob/main/src/mundo.ts), que sólo se despierta cuando pasa algo. Cada batalla dirigida corre en [otro](https://github.com/ataschz/me/blob/main/src/batalla.ts), que ejecuta el mismo motor y decide el resultado.
 - [src/mundo.js](src/mundo.js) es la interfaz del mundo y [src/mapa.js](src/mapa.js) dibuja el mapa.
+- [src/plano.js](src/plano.js) tiene el trazado de cada etapa y [src/vida.js](src/vida.js) mueve a vecinos, animales, carretas y cuadrillas. Es sólo ambientación y no toca las reglas. [src/sonido.js](src/sonido.js) mezcla música, ambiente y voces según lo que está en pantalla. Las imágenes y los sonidos de los pueblos están en [public/caudillos](public/caudillos) y se bajan recién cuando hacen falta.
 - En un duelo, los dos navegadores ejecutan el mismo motor con las mismas órdenes en los mismos turnos de 100 ms. [src/duel.js](src/duel.js) recibe los turnos. La sala es un Durable Object de Cloudflare que [ordena, guarda y reenvía las órdenes](https://github.com/ataschz/me/blob/main/src/sala.ts), y cada cinco segundos compara las huellas de ambos motores.
 - La interfaz es JavaScript. [src/game.js](src/game.js) guarda los nombres y conecta la memoria del motor. [src/main.js](src/main.js) maneja los paneles, el guardado y las órdenes. [src/shore.js](src/shore.js) repite la forma de la orilla solo para dibujar los mapas antes de cargar el motor, y una prueba comprueba que coincida.
 - [src/orders.js](src/orders.js) presenta las colas y los destinos. [src/icons.js](src/icons.js) tiñe retratos e íconos con el color de cada facción.
 - [src/world.js](src/world.js) dibuja el campo con WebGL 2 y sin bibliotecas: un plano para el terreno y una sola llamada para todos los sprites. [src/terrain.js](src/terrain.js) genera el suelo, los caminos, el agua y la vegetación de cada mapa.
 - [art/blender](art/blender) contiene los modelos y las escenas de Blender 4.5 con los que se renderizaron tropas, edificios, íconos y portada. [tools/atlas.mjs](tools/atlas.mjs), [tools/iconos.mjs](tools/iconos.mjs) y [tools/suelo.mjs](tools/suelo.mjs) los empaquetan. Las texturas y plantas de base son de Poly Haven (CC0). Las costas, ríos y relieve del mapa son de Natural Earth (dominio público).
 - Los retratos parten de ilustraciones creadas con un generador de imágenes, conservadas con sus [instrucciones](art/prompts.txt), y [tools/lito.mjs](tools/lito.mjs) los convierte en litografías. Los efectos de selección, construcción y combate se produjeron con Sound.
+- [art/sonido](art/sonido) contiene la música, compuesta como código, y las recetas de voces y ruidos. [tools/sonido.mjs](tools/sonido.mjs) los empaqueta. Las grabaciones y sus autores están en los avisos de terceros.
 - [tests/game.test.js](tests/game.test.js) ejecuta el módulo real, incluidas partidas completas que terminan en victoria y derrota en los cuatro mapas.
 - [tests/mundo.test.js](tests/mundo.test.js) comprueba el mapa, los costos y las batallas del mundo.
+- [tests/plano.test.js](tests/plano.test.js) comprueba que el plano coincida con Blood y que nadie camine sobre el agua.
 - [Avisos de terceros](THIRD_PARTY_NOTICES.txt).

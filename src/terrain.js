@@ -44,7 +44,7 @@ export const W = 512,
 const dryness = [0.1, -0.12, 0.2, 0.0];
 
 // Red: bare earth. Green: dry grass. Blue: rock. Alpha: signed distance to water.
-export function splat(map) {
+export function splat(map, trodden = pathDistance) {
   const data = new Uint8Array(W * H * 4);
   const wet = map === 0 || map === 3;
   for (let row = 0; row < H; row++)
@@ -56,7 +56,8 @@ export function splat(map) {
         noise(x * 0.17, z * 0.17) * 0.5 +
         noise(x * 0.46 + 9, z * 0.46) * 0.3 +
         noise(x * 1.4, z * 1.4 + 5) * 0.2;
-      const path = pathDistance(x, z) + (n - 0.5) * 2.1;
+      const path =
+        trodden(x, z) + (n - 0.5) * (trodden === pathDistance ? 2.1 : 1.1);
       const bald = clamp((noise(x * 0.31 + 40, z * 0.31) - 0.76) * 5, 0, 0.7);
       const bank = wet ? clamp(1.25 - d + (n - 0.5) * 1.6, 0, 1) : 0;
       const i = (row * W + col) * 4;
@@ -117,6 +118,8 @@ export function scenery(game) {
     .all()
     .filter((i) => w[i] > 4)
     .map((i) => [w[i + 2], w[i + 3], w[i + 6]]);
+  const trodden = game.plan?.path ?? pathDistance;
+  for (const p of game.life?.pieces ?? []) busy.push([p.x, p.z, p.r ?? 1]);
   const near = (x, z, m) =>
     busy.some(([a, b, c]) => (a - x) ** 2 + (b - z) ** 2 < (c + m) ** 2);
   const trees = [
@@ -157,7 +160,7 @@ export function scenery(game) {
       z = (r() - 0.5) * 62,
       d = shore(map, x, z);
     const fertile = noise(x * 0.22 + 60, z * 0.22),
-      path = pathDistance(x, z),
+      path = trodden(x, z),
       q = r();
     if (d < 0.15) continue;
     if (d < 1.5 && !(map === 0 && bridge(z))) {
@@ -173,11 +176,25 @@ export function scenery(game) {
       continue;
     }
     if (path < 0.9 || near(x, z, 0.7)) continue;
+    // In a settlement nothing tall may stand in front of a house or a street.
+    const hides =
+      game.plan &&
+      (path < 2.2 ||
+        near(x, z - 2.4, 1.7) ||
+        near(x, z - 4, 1.2) ||
+        game.life.clearings.some(
+          ([a, b, c]) => Math.hypot(a - x, b - z + 1.6) < c + 1.8,
+        ));
     const base = Math.min(
       99,
       ...bases.map((j) => Math.hypot(x - w[j + 2], z - w[j + 3])),
     );
-    if (q < 0.012 * (fertile > 0.62 ? 4 : 0.6) && base > 11 && !near(x, z, 1.6))
+    if (
+      q < 0.012 * (fertile > 0.62 ? 4 : 0.6) &&
+      base > (game.plan ? 5 : 11) &&
+      !hides &&
+      !near(x, z, 1.6)
+    )
       add(pick(trees), x, z, 0.72 + r() * 0.4);
     else if (q < 0.03)
       add(pick(["mata1", "mata2", "mata3"]), x, z, 0.6 + r() * 0.5);
@@ -197,7 +214,7 @@ export function scenery(game) {
       );
   }
   // Shade around each comandancia, clear of the working areas.
-  for (const i of bases) {
+  for (const i of game.plan ? [] : bases) {
     const s = w[i + 1] ? -1 : 1;
     for (const [x, z, name, k] of [
       [-9.6, -5.4, "arbol1", 0.95],

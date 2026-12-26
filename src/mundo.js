@@ -17,6 +17,16 @@ import {
 import { shield } from "./caudillo.js";
 import { civs, clamp, Game, resources, skills, unitName } from "./game.js";
 import { Chart, provinces, terrains } from "./mapa.js";
+import {
+  FIELDS,
+  paths,
+  SITES,
+  souls,
+  stage as growth,
+  stages,
+} from "./plano.js";
+import { ambience, say, setMood } from "./sonido.js";
+import { Life } from "./vida.js";
 import { livery } from "./world.js";
 
 const $ = (q) => document.querySelector(q);
@@ -28,20 +38,21 @@ const HOME = 0,
   SHOP = 9,
   CART = 5;
 const GOODS = ["alimento", "madera", "oro", "piedra"];
-// Name, icon, place in the settlement and what it is for.
+// Name, icon and what it is for. src/plano.js says where each one stands.
 const WORKS = [
-  ["Comandancia", "comandancia", 0, 0, "Acelera las obras y abre edificios."],
-  ["Chacra", "granja", -7.8, 4.6, "Da alimento."],
-  ["Aserradero", "monte", -12.6, -0.6, "Da madera."],
-  ["Mina", "veta", 7.6, 6.4, "Da oro."],
-  ["Cantera", "cantera", 9.4, 1.6, "Da piedra."],
-  ["Galpón", "galpon", 0.6, 6.4, "Guarda más recursos y esconde una parte."],
-  ["Casas", "casa", 5, -4.75, "Dan lugar para más tropa."],
-  ["Cuartel", "cuartel", -7.2, -2.8, "Entrena tu tropa."],
-  ["Mangrullo", "mangrullo", 5.4, 1.6, "Vigila y dispara cuando te atacan."],
-  ["Pulpería", "pulperia", -4.6, 9, "Cambia recursos y manda carretas."],
+  ["Comandancia", "comandancia", "Acelera las obras y abre edificios."],
+  ["Chacra", "granja", "Da alimento."],
+  ["Aserradero", "monte", "Da madera."],
+  ["Mina", "veta", "Da oro."],
+  ["Cantera", "cantera", "Da piedra."],
+  ["Galpón", "galpon", "Guarda más recursos y esconde una parte."],
+  ["Casas", "casa", "Dan lugar para más tropa."],
+  ["Cuartel", "cuartel", "Entrena tu tropa."],
+  ["Mangrullo", "mangrullo", "Vigila y dispara cuando te atacan."],
+  ["Pulpería", "pulperia", "Cambia recursos y manda carretas."],
 ];
-const TALL = [3.4, 0.7, 2.2, 1.3, 1.3, 2.1, 1.9, 2.3, 4.6, 2];
+const inCountry = (n) => FIELDS.includes(n);
+const TALL = [3.6, 1.8, 3.4, 2.4, 2.6, 2.1, 1.9, 2.3, 4.6, 2];
 const TROOPS = [
   "",
   "",
@@ -135,8 +146,11 @@ export function realm({
     villageKey = "",
     world,
     drag = null,
+    area = 0, // the town or its country
+    flight = null,
     lag = 0,
     last = 0,
+    heard = 0,
     second = 0;
   const root = document.createElement("div");
   root.id = "realm";
@@ -144,6 +158,7 @@ export function realm({
   root.innerHTML = `
     <canvas id="pais" hidden></canvas>
     <div id="plots"></div>
+    <div id="places" role="group" aria-label="Qué mirar"><button data-area="0">Pueblo</button><button data-area="1">Campo</button><span></span></div>
     <header id="crown">
       <button id="r-leader" data-tip="Tu caudillo"><span class="pennant"></span></button>
       <label id="r-town"><select aria-label="Asentamiento"></select>${icon(ChevronDown, 15)}</label>
@@ -257,6 +272,7 @@ export function realm({
       mapa: wantsMap || !countryAt,
     });
     const first = !state;
+    if (!first) announce(state, fresh);
     state = fresh;
     offset = fresh.now - Date.now();
     if (fresh.map) {
@@ -268,6 +284,20 @@ export function realm({
     refresh();
     plan();
     return fresh;
+  }
+  /** Somebody shouts when works end or an enemy shows up. */
+  function announce(old, fresh) {
+    const known = new Set([...old.threats, ...old.battles].map((o) => o.id));
+    if (
+      [...fresh.threats, ...fresh.battles].some(
+        (o) => !known.has(o.id) && o.side !== 0,
+      )
+    )
+      return say("aviso_ataque", 0.9);
+    const before = old.towns.find((t) => t.id === here),
+      after = fresh.towns.find((t) => t.id === here);
+    if (before && after && sum(after.levels) > sum(before.levels))
+      say("aviso_obra", 0.8);
   }
   /** An order given with a button. Says what went wrong next to it. */
   async function send(order, done) {
@@ -318,17 +348,12 @@ export function realm({
     const doing = jobs(t, "obra").map((j) => j.what),
       crowd = t.troops.slice(0, 3).map((n) => Math.ceil(n / 4) * 4),
       hero = state.hero.home === t.id && state.hero.healed <= now();
-    const key = [
-      t.id,
-      t.levels,
-      crowd,
-      hero,
-      doing.filter((n) => !t.levels[n]),
-    ].join();
+    const key = [t.id, t.levels, crowd, hero, doing].join();
     if (key === villageKey && world.game === village) return;
     const same = village?.town === t.id && world.game === village;
     const camera = [world.x, world.z, world.zoom];
     villageKey = key;
+    const neighbours = same ? village.life.agents : [];
     village = Game.village(module, {
       map: rule(18, t.x, t.y),
       civ: me().faction,
@@ -337,45 +362,77 @@ export function realm({
       levels: t.levels,
     });
     village.town = t.id;
+    const { w } = village,
+      grown = growth(t.levels),
+      worked = FIELDS.map((n) => (t.levels[n] ? 1 : 0)).join("");
+    village.plan = {
+      key: [village.map, grown, worked, t.levels[BARRACKS] > 0].join(),
+      path: paths(t.levels),
+    };
+    village.life = new Life({
+      id: t.id,
+      map: village.map,
+      levels: t.levels,
+      troops: t.troops.slice(0, 3),
+      hero,
+      tint: livery[me().faction].tint,
+      busy: doing,
+      solid: village
+        .all()
+        .map((i) => ({ x: w[i + 2], z: w[i + 3], r: w[i + 6] })),
+    });
+    village.life.welcome(neighbours);
     world.load(village);
-    for (const n of doing)
-      if (!t.levels[n])
-        world.props.push({
-          name: "obra",
-          x: WORKS[n][2] - 13,
-          z: WORKS[n][3] + 14,
-          scale: 0.9,
-        });
     if (same) [world.x, world.z, world.zoom] = camera;
-    else frame();
+    else frame(false);
     world.focus();
-    // Let everybody reach their place before anyone looks.
-    if (!same) for (let n = 0; n < 60; n++) village.step();
+    const chip = root.querySelector("#places span");
+    chip.innerHTML = `<b>${stages[grown]}</b> ${plural(souls(t.levels), "habitante", "habitantes")}`;
   }
-  /** Fits the ten places between the header and the board. */
-  function frame() {
+  /** Fits the town or its country between the header and the board. */
+  function frame(glide = true) {
     const [right, bottom] = sheet()
       ? [0, 56 + innerHeight * 0.32]
       : [column(), 0];
-    const [w, h] = [innerWidth - right, innerHeight - bottom - 44];
-    [world.x, world.z, world.zoom] = [-13, 14, 1];
+    // On a phone lying down the switch takes a good part of the height.
+    const top = innerHeight < 520 ? 88 : 44,
+      [w, h] = [innerWidth - right, innerHeight - bottom - top];
+    const [ox, oz, oldZoom] = [world.x, world.z, world.zoom];
+    const grown = growth(town().levels);
+    // The frame opens as the place grows.
+    const [x1, z1, x2, z2] = area
+      ? [-33, -24, -10, -4]
+      : [
+          [-25, 7, -6, 23],
+          [-26, 6, -6, 24],
+          [-27, 6, -6, 25],
+          [-30, 5, -6, 26],
+          [-33, 4, -6, 27],
+        ][grown];
+    [world.x, world.z, world.zoom] = [(x1 + x2) / 2, (z1 + z2) / 2, 1];
     world.focus();
-    const spots = WORKS.map((s) => world.screen(s[2] - 13, 1.2, s[3] + 14));
-    const [xs, ys] = [0, 1].map((k) => spots.map((p) => p[k]));
-    const [a, b] = [Math.min(...xs), Math.max(...xs)],
-      [c, d] = [Math.min(...ys), Math.max(...ys)];
-    const zoom = clamp(
-      Math.min((w * 0.72) / (b - a), (h - 110) / (d - c)),
-      0.6,
-      1.1,
-    );
-    // From the middle of the places to the middle of the free space.
-    const unit = world.unit * zoom;
-    world.x += (a + b - innerWidth) / 2 / world.unit + right / 2 / unit;
-    world.z +=
-      ((c + d - innerHeight) / 2 / world.unit + (bottom - 60) / 2 / unit) /
-      (38 / Math.hypot(38, 41));
-    world.zoom = zoom;
+    const flat = 38 / Math.hypot(38, 41),
+      wide = (x2 - x1 + 3) * world.unit,
+      tall = ((z2 - z1) * flat + 5) * world.unit;
+    const zoom = clamp(Math.min(w / wide, h / tall), 0.62, 1.5),
+      unit = world.unit * zoom;
+    const to = {
+      x: world.x + right / 2 / unit,
+      z: world.z + ((bottom - top) / 2 / unit - 1.2) / flat,
+      zoom,
+    };
+    if (glide) {
+      [world.x, world.z, world.zoom] = [ox, oz, oldZoom];
+      flight = to;
+    } else [world.x, world.z, world.zoom] = [to.x, to.z, to.zoom];
+    world.focus();
+    for (const b of root.querySelectorAll("[data-area]"))
+      b.setAttribute("aria-pressed", Number(b.dataset.area) === area);
+  }
+  function wander(to) {
+    if (area === to) return;
+    area = to;
+    frame();
   }
   function labels() {
     const t = town();
@@ -408,9 +465,9 @@ export function realm({
   function place() {
     plots.querySelectorAll("button").forEach((el, n) => {
       const [x, y] = world.screen(
-        WORKS[n][2] - 13,
+        SITES[n][0],
         TALL[n] * (town().levels[n] ? 1 : 0.2) + 0.5,
-        WORKS[n][3] + 14,
+        SITES[n][1],
       );
       el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`;
     });
@@ -418,6 +475,7 @@ export function realm({
   field.addEventListener("pointerdown", (e) => {
     if (root.hidden || e.button) return;
     field.setPointerCapture(e.pointerId);
+    flight = null;
     drag = { x: e.clientX, y: e.clientY, cx: world.x, cz: world.z, far: 0 };
   });
   field.addEventListener("pointermove", (e) => {
@@ -428,6 +486,13 @@ export function realm({
     world.x = drag.cx - dx / world.unit;
     world.z = drag.cz - (dy / world.unit) * (Math.hypot(38, 41) / 38);
     world.focus();
+    // The switch follows whatever is on screen.
+    const seen = world.z < -1 ? 1 : 0;
+    if (seen !== area) {
+      area = seen;
+      for (const b of root.querySelectorAll("[data-area]"))
+        b.setAttribute("aria-pressed", Number(b.dataset.area) === area);
+    }
   });
   field.addEventListener("pointerup", (e) => {
     if (root.hidden || !drag) return;
@@ -435,9 +500,10 @@ export function realm({
     drag = null;
     if (!tapped) return;
     const [x, z] = world.point(e.clientX, e.clientY);
-    const near = WORKS.map((w, n) => [
+    const near = WORKS.map((_, n) => [
       n,
-      Math.hypot(w[2] - 13 - x, w[3] + 14 - z - TALL[n] * 0.4),
+      Math.hypot(SITES[n][0] - x, SITES[n][1] - z - TALL[n] * 0.4) -
+        (inCountry(n) ? 1.5 : 0),
     ]).sort((a, b) => a[1] - b[1])[0];
     look(near[1] < 3 ? { site: near[0] } : null);
   });
@@ -446,6 +512,14 @@ export function realm({
     world.zoom = clamp(world.zoom * Math.exp(-e.deltaY * 0.0011), 0.6, 2);
     world.focus();
   });
+  root.querySelector("#places").onclick = (e) => {
+    const to = e.target.closest("[data-area]")?.dataset.area;
+    if (to === undefined) return;
+    play();
+    look(null);
+    area = Number(to);
+    frame();
+  };
   plots.onclick = (e) => {
     const site = e.target.closest("[data-site]")?.dataset.site;
     if (site) look({ site: Number(site) });
@@ -453,7 +527,15 @@ export function realm({
 
   // The board: whatever is chosen, or how everything goes ------------------------
   function look(what) {
+    if (
+      what?.site === BARRACKS &&
+      town()?.troops.some(Boolean) &&
+      focus?.site !== BARRACKS
+    )
+      say("orden", 0.6);
     focus = what;
+    if (what?.site !== undefined && tab === "pueblo")
+      wander(inCountry(what.site) ? 1 : 0);
     if (what)
       draft = { troops: [0, 0, 0], goods: [0, 0, 0, 0], count: 1, play: true };
     chart?.select(what?.cell ?? null);
@@ -464,7 +546,7 @@ export function realm({
   }
   function building(n) {
     const t = town(),
-      [name, face, , , about] = WORKS[n],
+      [name, face, about] = WORKS[n],
       level = t.levels[n],
       next = planned(t, n) + 1,
       need = rule(19, n),
@@ -1085,7 +1167,9 @@ export function realm({
       b.setAttribute("aria-pressed", b.dataset.tab === tab);
     pais.hidden = tab !== "mapa";
     plots.hidden = tab !== "pueblo";
+    root.querySelector("#places").hidden = tab !== "pueblo";
     news.hidden = tab !== "partes";
+    setMood(founded && growth(town().levels) > 1 ? "pueblo" : "campo");
     field.style.visibility = tab === "pueblo" ? "visible" : "hidden";
     if (founded) counts();
     if (tab === "pueblo") {
@@ -1146,6 +1230,7 @@ export function realm({
   };
   root.querySelector("select").onchange = (e) => {
     here = Number(e.target.value);
+    area = 0;
     look(null);
     refresh();
     if (tab === "mapa") chart.go(town().x, town().y);
@@ -1199,6 +1284,7 @@ export function realm({
     },
     close() {
       root.hidden = true;
+      setMood(null);
       clearTimeout(timer);
       field.style.visibility = "";
       document.body.classList.remove("reign", "boarded");
@@ -1227,8 +1313,22 @@ export function realm({
         lag -= 0.05;
       }
       village.events.length = 0;
+      if (flight) {
+        const u = 1 - Math.exp(-dt * 4.5);
+        for (const k of ["x", "z", "zoom"])
+          world[k] += (flight[k] - world[k]) * u;
+        world.focus();
+        if (Math.hypot(flight.x - world.x, flight.z - world.z) < 0.03)
+          flight = null;
+      }
       world.draw([], 0, dt, lag / 0.05);
       place();
+      heard += dt;
+      if (heard > 0.24) {
+        const reach = Math.max(9, innerWidth / 2 / world.unit + 3);
+        ambience(village.life, { x: world.x, z: world.z, reach }, heard);
+        heard = 0;
+      }
     },
   };
 }

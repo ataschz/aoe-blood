@@ -741,6 +741,28 @@ kbd {
   width: 100%;
   accent-color: var(--divisa);
 }
+.switches {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 6px;
+}
+#dialog .switches button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 0 6px;
+  background: var(--alto);
+  border-radius: 3px;
+}
+#dialog .switches button:hover {
+  background: #3a332a;
+}
+#dialog .switches button[aria-pressed="false"] {
+  color: var(--apagado);
+}
 #veil:has(.scale-control:focus-within) {
   background: #0e0c0a40;
 }
@@ -1089,7 +1111,7 @@ kbd {
   #stock svg {
     width: 14px;
   }
-  time,
+  #controls time,
   #speed,
   #account,
   #stock svg {
@@ -1475,6 +1497,46 @@ kbd {
 #plots .chosen {
   z-index: 1;
   outline: 2px solid var(--hueso);
+}
+
+/* The town or its country, and how big the place has become */
+#places {
+  position: absolute;
+  top: 56px;
+  left: calc(50% - 156px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  height: 34px;
+  background: #171411e0;
+  box-shadow: 0 1px 6px #0006;
+  white-space: nowrap;
+}
+#places[hidden],
+.landing #places {
+  display: none;
+}
+#places button {
+  height: 34px;
+  padding: 0 14px;
+  color: var(--apagado);
+}
+#places button:hover {
+  color: var(--hueso);
+}
+#places [aria-pressed="true"] {
+  background: var(--alto);
+  color: var(--hueso);
+  box-shadow: inset 0 -2px var(--divisa);
+}
+#places span {
+  padding: 0 14px;
+  font-size: 13px;
+  color: var(--apagado);
+}
+#places span b {
+  margin-right: 6px;
+  color: var(--hueso);
 }
 
 /* The board */
@@ -1973,6 +2035,22 @@ kbd {
   }
   #plots button span {
     padding: 0 6px;
+  }
+  #places {
+    top: 88px;
+    left: 46px;
+    transform: none;
+    height: 32px;
+  }
+  #places button {
+    height: 32px;
+    padding: 0 12px;
+  }
+  #places span {
+    display: grid;
+    padding: 0 10px;
+    font-size: 11px;
+    line-height: 1.15;
   }
   #tally {
     flex: 1;

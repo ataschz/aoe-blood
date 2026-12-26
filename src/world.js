@@ -9,7 +9,8 @@ import {
   scenery,
   chartCanvas,
 } from "./terrain.js";
-import atlas from "../art/atlas.json";
+import atlas from "../art/atlas.json" with { type: "json" };
+import extra from "../art/pueblo.json" with { type: "json" };
 import tropa1Src from "../art/tropa1.webp";
 import tropa2Src from "../art/tropa2.webp";
 import campoSrc from "../art/campo.webp";
@@ -21,12 +22,12 @@ import sueloSrc from "../art/suelo.webp";
 const LEN = Math.hypot(38, 41),
   FLAT = 38 / LEN, // screen height of one unit of ground depth
   TALL = 41 / LEN, // screen height of one unit of altitude
-  PPU = atlas.ppu;
+  PPU = [...atlas.ppu, ...extra.ppu];
 const STRIDE = 20,
   MAX = 4096;
 const HEIGHT = [
-  0, 1.55, 1.6, 1.75, 2.25, 3.4, 1.9, 2.3, 4.6, 0.7, 2, 2.6, 1.3, 1.3, 0,
-  2.1, 2,
+  0, 1.55, 1.6, 1.75, 2.25, 3.4, 1.9, 2.3, 4.6, 0.7, 2, 2.6, 1.3, 1.3, 0, 2.1,
+  2,
 ];
 const SPRITE = [
   "",
@@ -126,13 +127,14 @@ void main(){st=corner;uv=B.xy+vec2(corner.x,1.-corner.y)*B.zw;team=C;coat=D;opt=
 const spriteFS = `${shared}
 precision highp sampler2DArray;
 in vec2 uv,st;in vec4 team,coat;flat in vec4 opt;in float shade;out vec4 color;
-uniform sampler2DArray art,tile;uniform sampler2D divisa;
+uniform sampler2DArray art,art2,tile;uniform sampler2D divisa,divisa2;
 void main(){
  int mode=int(coat.w);
  if(mode==0){
   if(st.y>opt.x)discard;
-  vec4 c=texture(art,vec3(uv,opt.y));if(c.a<.004)discard;
-  if(opt.y<1.5||opt.z>.5){vec2 m=min(texture(divisa,vec2(uv.x,(uv.y+opt.y)/3.)).rg*1.12,1.);
+  bool town=opt.y>2.5;
+  vec4 c=town?texture(art2,vec3(uv,opt.y-3.)):texture(art,vec3(uv,opt.y));if(c.a<.004)discard;
+  if(town||opt.y<1.5||opt.z>.5){vec2 m=town?texture(divisa2,vec2(uv.x,(uv.y+opt.y-3.)/3.)).rg:texture(divisa,vec2(uv.x,(uv.y+opt.y)/3.)).rg;m=min(m*1.12,1.);
    c.rgb=mix(c.rgb,c.rgb*team.rgb,m.r);c.rgb=mix(c.rgb,c.rgb*coat.rgb,m.g);}
   color=vec4(c.rgb*shade,c.a)*team.a;
  }else{
@@ -141,6 +143,9 @@ void main(){
    float o=smoothstep(1.,1.-f,r)*smoothstep(1.-w*2.6,1.-w*1.2,r)*.45;color=vec4(team.rgb*a,max(a,o))*team.a;}
   else if(mode==2){float n=texture(tile,vec3(st*.45+opt.zw,3.)).g;float a=smoothstep(1.,.1,r+(n-.4)*.7);color=vec4(team.rgb*(.82+.4*st.y*opt.x+n*.2),1.)*a*team.a;}
   else if(mode==3){color=vec4(team.rgb,1.)*team.a*smoothstep(1.,.55,r);}
+  else if(mode==5){vec2 q=opt.zw,k=st*(q+.2)-.1;if(opt.y>.5)k.y=q.y-k.y;
+   float d=abs(k.x*q.y-k.y*q.x)/max(length(q),.01);vec2 e=clamp(k,vec2(0),q)-k;d=max(d,length(e));
+   float a=smoothstep(opt.x,opt.x*.55,d);color=vec4(team.rgb*(1.15-.5*d/opt.x)*a,a)*team.a;}
   else{float a=pow(max(0.,1.-r),1.6);color=vec4(team.rgb*a*team.a,0.);}
  }}`;
 
@@ -181,6 +186,12 @@ export const needsDetail = (saving) =>
   (innerHeight * Math.min(devicePixelRatio || 1, 1.5)) /
     Math.max(20, (28 * innerHeight) / innerWidth) >
     30;
+// The people, animals and houses of a settlement travel in files of their own.
+// They load the first time somebody looks at one and leave the graphics card
+// when a battle starts.
+const FOLK = ["gente1", "gente2", "caserio", "ropas"].map(
+  (f) => `caudillos/${f}.webp`,
+);
 let artwork, artworkDetail;
 export function loadArt(detail = needsDetail()) {
   if (artwork && artworkDetail === detail) return artwork;
@@ -246,11 +257,81 @@ export class World {
     if (this.detail !== detail || this.gl.isContextLost()) return;
     if (this.ready) for (const t of this.textures) this.gl.deleteTexture(t);
     this.textures = [];
+    const furnished = this.folk;
+    this.folk = null;
     this.setup(art);
     for (const image of art) image.close();
     artwork = undefined;
     this.ready = true;
     if (this.game) this.upload();
+    if (furnished || this.game?.life) await this.furnish();
+  }
+  /** Brings the art of the settlements, or throws if it cannot be had. */
+  async furnish() {
+    if (this.folk || !this.ready) return this.folk;
+    const { gl, detail } = this,
+      [W, H] = atlas.size;
+    this.folk = (async () => {
+      const [people, others, houses, cloth] = await Promise.all(
+        FOLK.map((src, n) =>
+          bitmap(
+            src,
+            detail || n > 2
+              ? {}
+              : {
+                  resizeWidth: W / 2,
+                  resizeHeight: H / 2,
+                  resizeQuality: "high",
+                },
+          ),
+        ),
+      );
+      if (gl.isContextLost() || this.detail !== detail) return;
+      const array = gl.TEXTURE_2D_ARRAY,
+        art = gl.createTexture(),
+        mask = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE4);
+      gl.bindTexture(array, art);
+      gl.texParameteri(array, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(array, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(array, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texStorage3D(array, 4, gl.RGBA8, people.width, people.height, 3);
+      [people, others, houses].forEach((image, i) =>
+        gl.texSubImage3D(
+          array,
+          0,
+          0,
+          0,
+          i,
+          image.width,
+          image.height,
+          1,
+          gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          image,
+        ),
+      );
+      gl.generateMipmap(array);
+      gl.activeTexture(gl.TEXTURE5);
+      gl.bindTexture(gl.TEXTURE_2D, mask);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, gl.RG, gl.UNSIGNED_BYTE, cloth);
+      for (const image of [people, others, houses, cloth]) image.close();
+      this.furniture = [art, mask];
+    })();
+    try {
+      await this.folk;
+    } catch (err) {
+      this.folk = null;
+      throw err;
+    }
+  }
+  strip() {
+    for (const t of this.furniture ?? []) this.gl.deleteTexture(t);
+    this.furniture = null;
+    this.folk = null;
   }
   setup([tropa, tropa2, campo, mask, suelo]) {
     const gl = this.gl;
@@ -345,6 +426,8 @@ export class World {
     gl.uniform1i(this.sprites.u.art, 0);
     gl.uniform1i(this.sprites.u.divisa, 1);
     gl.uniform1i(this.sprites.u.tile, 2);
+    gl.uniform1i(this.sprites.u.art2, 4);
+    gl.uniform1i(this.sprites.u.divisa2, 5);
     gl.disable(gl.DEPTH_TEST);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
@@ -366,6 +449,8 @@ export class World {
   }
   load(game) {
     this.game = game;
+    if (game.life) this.furnish().catch(() => {});
+    else this.strip();
     this.objects = new Map();
     this.fx = [];
     this.remains = [];
@@ -375,7 +460,13 @@ export class World {
     this.z = 14.65;
     this.zoom = 1;
     this.life = 0;
-    this.splat = splats[game.map] ??= splat(game.map);
+    const plan = game.plan;
+    if (!plan) this.splat = splats[game.map] ??= splat(game.map);
+    else if (this.planned?.key === plan.key) this.splat = this.planned.splat;
+    else {
+      this.splat = splat(game.map, plan.path);
+      this.planned = { key: plan.key, splat: this.splat };
+    }
     this.chart = chartCanvas(game.map, this.splat);
     this.props = scenery(game);
     this.upload();
@@ -545,6 +636,7 @@ export class World {
   ) {
     const [layer, u, v, w, h, ox, oy] = f,
       k = scale / PPU[layer];
+    if (layer > 2 && !this.furniture) return;
     const sx = x - this.x - ox * k,
       sy = -(z - this.z) * FLAT + y * TALL - (h - oy) * k;
     if (
@@ -601,6 +693,32 @@ export class World {
       e[1],
       e[2],
       e[2] * 3.7,
+    );
+  }
+  /** A straight pole between two points, each [x, y, z]. */
+  pole(a, b, width, color) {
+    const at = ([x, y, z]) => [x - this.x, -(z - this.z) * FLAT + y * TALL];
+    const [p, q] = [at(a), at(b)].sort((m, n) => m[0] - n[0]),
+      w = q[0] - p[0],
+      h = Math.abs(q[1] - p[1]),
+      y = Math.min(p[1], q[1]);
+    this.push(
+      p[0] - 0.1,
+      y - 0.1,
+      w + 0.2,
+      h + 0.2,
+      0,
+      0,
+      0,
+      0,
+      color,
+      1,
+      [0, 0, 0],
+      5,
+      width,
+      q[1] < p[1] ? 1 : 0,
+      w,
+      h,
     );
   }
   ring(x, z, r, color, alpha = 1) {
@@ -756,7 +874,9 @@ export class World {
   structure(o) {
     const { k } = o,
       tint = o.team < 2 ? livery[o.civ].tint : GREY;
-    const name = k === 7 && o.civ % 5 > 2 ? "cuartel_b" : SPRITE[k];
+    const name =
+      this.game.life?.face(k) ??
+      (k === 7 && o.civ % 5 > 2 ? "cuartel_b" : SPRITE[k]);
     if (o.grow < 1) {
       this.sprite(
         atlas.campo.obra,
@@ -770,7 +890,7 @@ export class World {
       if (o.grow < 0.06) return;
     }
     this.sprite(
-      atlas.campo[name],
+      extra.pueblo[name] ?? atlas.campo[name],
       o.x,
       0,
       o.z,
@@ -806,7 +926,18 @@ export class World {
           2,
           [0, 0, o.seed],
         );
-    const queue = [];
+    const queue = [],
+      { life } = game;
+    if (life) {
+      life.step(Math.min(dt, 0.1));
+      life.show(
+        (f, x, z, scale, depth, team, coat) =>
+          queue.push([depth, 7, f, x, z, scale, team, coat]),
+        (f, p) => this.sprite(f, p.x, 0, p.z, p.scale, GREY),
+        (...pole) => queue.push([pole[0], 8, pole]),
+      );
+      life.smoke?.(this, dt);
+    }
     for (const r of [...this.remains]) {
       r.t += dt;
       if (r.t > r.life) this.remains.splice(this.remains.indexOf(r), 1);
@@ -835,8 +966,21 @@ export class World {
         queue.push([p.z, 5, p]);
     if (this.ghost) queue.push([this.ghost.z, 6, this.ghost]);
     queue.sort((a, b) => a[0] - b[0]);
-    for (const [, type, o] of queue) {
-      if (type === 5)
+    for (const item of queue) {
+      const [, type, o] = item;
+      if (type === 7)
+        this.sprite(
+          o,
+          item[3],
+          0,
+          item[4],
+          item[5],
+          item[6] ?? GREY,
+          1,
+          item[7] ?? GREY,
+        );
+      else if (type === 8) this.pole(o[1], o[2], o[3], o[4]);
+      else if (type === 5)
         this.sprite(atlas.campo[o.name], o.x, 0, o.z, o.scale, GREY);
       else if (type === 3) this.figure(o, this.pose(o));
       else if (type === 4) this.structure(o);

@@ -1,6 +1,7 @@
 import sys,json,time; sys.path.insert(0,__file__.rsplit('/',1)[0])
 from builds import *
 from units import pose,ANIMS,clear
+from pueblo import *
 PPU=60; UP=math.sin(math.atan2(41,38)) # screen height of one world unit of altitude = cos(elev)
 def maskmode(on):
     s=bpy.context.scene; s.cycles.use_denoising=not on; s.cycles.samples=6 if on else SAMPLES; s.view_settings.view_transform='Raw' if on else 'AgX'
@@ -21,11 +22,11 @@ def shot(path,mask):
     if mask: maskmode(True); render(path+'_m.png'); maskmode(False)
 def frame(w,h,z,ppu=PPU):
     px,py=round(w*ppu),round(h*ppu); camera(0,0,z,px/ppu,px,py); return [px/2,py/2+z*ppu*41/math.hypot(38,41)*0+z*ppu*(41/math.hypot(38,41)),ppu]
-args=sys.argv[sys.argv.index('--')+1:]; mode=args[0]; SAMPLES=40
+args=sys.argv[sys.argv.index('--')+1:]; mode=args[0]; SAMPLES=int(os.environ.get('SAMPLES',40)); OUT=os.environ.get('SALIDA',OUT)
 if mode=='b':
     os.makedirs(OUT+'/w',exist_ok=True)
     for n in args[1:]:
-        LOADED.clear(); MATS.clear(); s=reset(SAMPLES); M=bmats(); catcher(80); build(n,M); _,a,w,h,z=SPR[n]; k=1.5 if False else 1
+        LOADED.clear(); MATS.clear(); rnd.seed(7); s=reset(SAMPLES); M=cloth(); catcher(80); build(n,M); _,a,w,h,z=SPR[n]; k=1.5 if False else 1
         s.view_settings.exposure=.5 if n[:4] in('arbo','mata','mont','frut') else .15; an=frame(w,h,z); bare=n[:5] in('arbol','mata1','mata2','mata3','pasto','seco1','seco2','corta','roca1','roca2','roca3','cerro') or n in('monte','veta','cantera','frutales','ruina','obra')
         shot(f'{OUT}/w/{n}',not bare); json.dump(an,open(f'{OUT}/w/{n}.json','w')); print('##',n,flush=True)
 else:

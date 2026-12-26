@@ -281,7 +281,7 @@ def tuft(P,M,kind,s=1):
 def tree1(n,s,r,lod=None): return lambda P,M: props(P,n,(0,0,-.04),s,r,leafy(n,lod))
 def rock1(specs,m=None): return lambda P,M: boulders(P,M[m] if m else None,specs)
 # name: (builder, heading, frame width u, frame height u, look height)
-SPR={'comandancia':(comandancia,.3,9.5,8.5,1.5),'casa':(rancho,.45,5.4,4.4,.5),'cuartel':(lambda P,M:cuartel(P,M,'tile'),-.3,7.4,6,.9),'cuartel_b':(lambda P,M:cuartel(P,M,'thatch'),-.3,7.4,6,.9),'mangrullo':(mangrullo,.4,7.6,7.4,2.2),'granja':(cultivo,-.3,5.6,4.6,.2),
+SPR={'comandancia':(comandancia,.3,9.5,8.5,1.5),'casa':(rancho,.45,5.4,4.4,.5),'cuartel':(lambda P,M:cuartel(P,M,'tile'),-.3,8.8,6,.9),'cuartel_b':(lambda P,M:cuartel(P,M,'thatch'),-.3,8.8,6,.9),'mangrullo':(mangrullo,.4,10.6,7.4,2.2),'granja':(cultivo,-.3,5.6,4.6,.2),
 'frutales':(frutales,0,7.6,6.4,.9),'monte':(monte,0,9.6,8,1.4),'veta':(veta,.2,5.2,4.2,.3),'cantera':(cantera,-.2,5.2,4.2,.3),'obra':(obra,.3,4.8,4,.3),'ruina':(ruina,.2,5,4,.1),
 'arbol1':(tree1('tree_small_02',.95,.5),0,9.6,8.4,1.7),'arbol2':(tree1('tree_small_02',.8,2.6),0,8.4,7.4,1.5),'arbol3':(tree1('jacaranda_tree',.2,.4),0,11,9,1.8),'arbol4':(tree1('island_tree_01',.72,1.2),0,8,7,1.4),'arbol5':(tree1('searsia_burchellii',.55,2.2),0,5.2,4.4,.7),'arbol6':(tree1('island_tree_02',.85,3),0,7.8,6.4,1.2),
 'mata1':(tree1('searsia_burchellii',.42,1,'searsia_burchellii_medium_LOD1'),0,3,2.6,.4),'mata2':(tree1('searsia_burchellii',.45,3,'searsia_burchellii_small_LOD1'),0,2.6,2.2,.3),'mata3':(tree1('searsia_lucida',.7,1),0,2.4,2,.3),
